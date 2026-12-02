@@ -185,10 +185,10 @@ OPENAI_AI_IMAGE_QUALITY=high
 
 ## 미저장 파일 자동 정리 (모든 프로그램 공통)
 
-서버에 임시 업로드되는 자료와 생성 결과는 작업 프로그램에 관계없이 **업로드/생성 시점 기준 24시간 경과 후** 정리합니다. 삭제 작업은 시간별 스케줄러 및 Cloud Storage의 하루 수명 주기 규칙으로 처리하므로 실제 삭제 시각에는 지연이 있을 수 있습니다. 브라우저에서만 처리한 파일은 서버에 보관하지 않습니다.
+서버에 임시 업로드되는 원본 자료는 **24시간 경과 후**, 생성 결과 PDF는 **1시간 경과 후** 시간별 스케줄러에서 정리합니다. 실제 삭제는 다음 실행까지 지연될 수 있으며 Cloud Storage의 하루 수명 주기 규칙은 안전망입니다. 다운로드 토큰 URL은 삭제될 때까지 접근 가능할 수 있습니다(서명 URL은 15분 만료). 브라우저에서만 처리한 파일은 서버에 보관하지 않습니다.
 
 - **자동 삭제 대상:** `pdf_temp/`, `preflight_temp/`, `pdf_results/`. PDF배치·PDF편집·PDF유틸리티·PDF 검사·스마트 인쇄배치 등의 서버 임시 작업 파일을 통합 관리합니다.
-- **보존 대상:** 사용자가 명시적으로 저장한 `pdf_sessions/`, `print_checker_sessions/`, `design_projects/`, `ai_design_gallery/`, `ai_design_public_gallery/`와 이에 연결된 편집 저장본. 이들은 별도의 사용자 저장/삭제 및 보관 개수 제한을 적용합니다.
+- **보존 대상:** 사용자가 명시적으로 저장한 `pdf_sessions/`, `print_checker_sessions/`, `design_projects/`, `ai_design_gallery/`, `ai_design_public_gallery/`와 이에 연결된 편집 저장본. PDF 편집·고급 편집·스마트 배치·인쇄물 검사 저장본은 기존 저장본을 개수 초과로 자동 삭제하지 않습니다. 신규 저장은 프로그램별 한도에 따르며 디자인 프로젝트와 AI 보관함의 기존 정책은 유지합니다.
 - **원본 보호:** 사용자의 PC에 보관한 파일, 이미 다운로드한 결과 파일은 서버 자동 정리 기능으로 삭제하지 않습니다.
 - **배포 보장:** `scripts/ensure_temp_storage_lifecycle.py`가 운영 배포 시 실제 버킷 규칙을 생성·확인하며 기존의 무관한 버킷 정책은 유지합니다. `scripts/check_cloud_external_state.py`로 읽기 검증할 수 있습니다.
 

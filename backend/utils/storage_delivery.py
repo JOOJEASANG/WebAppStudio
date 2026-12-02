@@ -68,7 +68,8 @@ def upload_pdf_result(
     service account can sign URLs. If signing is not configured, the established
     Firebase download-token URL remains as a compatibility fallback. Either way,
     the object is removed by the client after a successful download and by the
-    scheduled cleanup after ``RESULT_TTL_HOURS``.
+    hourly scheduled cleanup once ``RESULT_TTL_HOURS`` elapses. A token URL
+    has no cryptographic expiry; cleanup may be delayed until the next sweep.
     """
     if (data is None) == (source_path is None):
         raise ValueError("data 또는 source_path 중 하나만 제공해야 합니다.")

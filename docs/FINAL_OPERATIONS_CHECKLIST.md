@@ -80,6 +80,7 @@ python3 scripts/check_operations_readiness.py --json-out /tmp/operations-readine
 
 일반 PDF 편집기와 고급 PDF 편집기의 저장 세션은 동일한 기본 한도를 사용합니다.
 
+- 기존 PDF 저장본은 10개를 초과하더라도 자동 삭제하지 않음(신규 저장 제한은 유지)
 - 원본 PDF 한 파일: 최대 200MB
 - 한 저장 세션 원본 PDF 합계: 최대 300MB
 - 파일 수: 최대 50개
@@ -102,7 +103,7 @@ AI 디자인 보관함은 사용자별 최근 100개를 운영 보관 상한으�
 
 ## 6. Storage lifecycle 실제 버킷 적용 확인
 
-애플리케이션은 `every 1 hours` 스케줄의 `cleanup_temporary_pdfs` function으로 `pdf_temp/`, `preflight_temp/`, `pdf_results/`의 오래된 임시 결과를 정리합니다. 별도로 `cleanup_persistent_user_storage`는 `every 24 hours`마다 저장 세션/프로젝트 quota와 orphan 객체를 정리합니다. 장애 안전망으로 `storage-lifecycle.json`도 실제 Cloud Storage 버킷에 적용되어 있어야 합니다.
+애플리케이션은 `every 1 hours` 스케줄의 `cleanup_temporary_pdfs` function으로 `pdf_temp/`, `preflight_temp/`, `pdf_results/`의 임시 원본은 24시간, 생성 PDF 결과는 1시간 경과 후 정리합니다(실제 삭제는 시간별 실행까지 지연될 수 있음). 별도로 `cleanup_persistent_user_storage`는 `every 24 hours`마다 저장 PDF의 모든 참조를 보존하고 orphan 객체 및 비-PDF 보관 정책을 정리합니다. 장애 안전망으로 `storage-lifecycle.json`도 실제 Cloud Storage 버킷에 적용되어 있어야 합니다.
 
 확인할 정책:
 

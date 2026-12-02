@@ -44,6 +44,11 @@ const save=async(input, reuseSources=true)=>context.apiProcessPdf(input,{pages:[
 
 (async()=>{
   const original=files[0];
+  await assert.rejects(save([{name:'too-large.pdf',size:501*1024*1024}]), /500MB/);
+  await assert.rejects(save(Array.from({length:51},()=>({name:'source.pdf',size:100}))), /50개/);
+  await assert.rejects(context.apiProcessPdf(files,{pages:Array.from({length:2001},()=>({file_index:0,page_index:0}))}), /2,000페이지/);
+  assert.equal(uploads.length,0,'capacity failures must not incur any uploads');
+  assert.equal(requests.length,0,'capacity failures must not invoke PDF processing');
   await save(files);
   assert.equal(uploads.length,1,'first unsaved export uploads original exactly once');
   assert.equal(deletions.length,0,'reusable input must survive successful download');
