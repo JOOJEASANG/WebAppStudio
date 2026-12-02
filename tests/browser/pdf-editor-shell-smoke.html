@@ -47,7 +47,7 @@
        workflow or icon tool rail in this ordering. -->
   <script src="/js/program-studio-ui-v2.js?v=20260830-2"></script>
   <script src="/js/program-shell-unify.js?v=20260831-1"></script>
-  <script src="/js/program-sidebar-actions.js?v=20261021-4"></script>
+  <script src="/js/program-sidebar-actions.js?v=20261202-2"></script>
   <script>
     (async()=>{
       const result=document.getElementById('result');
@@ -86,23 +86,29 @@
         const touchLayout=matchMedia('(max-width:900px)').matches;
         const inset=narrow?12:16;
         const sidebarTopPadding=narrow?12:14;
-        assert(Math.abs(parseFloat(getComputedStyle(bar).paddingLeft)-inset)<=1,'header left padding differs from Smart Print Layout');
-        assert(Math.abs(parseFloat(getComputedStyle(bar).paddingRight)-inset)<=1,'header right padding differs from Smart Print Layout');
-        assert(Math.abs(parseFloat(getComputedStyle(bar).top)-(touchLayout?0:-14))<=1,'sticky header offset differs from Smart Print Layout');
+        assert(parseFloat(getComputedStyle(bar).paddingLeft)===0,'header must align with sidebar content');
+        assert(parseFloat(getComputedStyle(bar).paddingRight)===0,'header must align with sidebar content');
+        assert(parseFloat(getComputedStyle(bar).top)===0,'sticky header has a negative offset');
+        const upload=document.getElementById('uploadSection');
+        const headerRect=bar.getBoundingClientRect(), uploadRect=upload.getBoundingClientRect();
+        assert(uploadRect.top-headerRect.bottom>=10,'header overlaps or crowds first accordion');
+        assert(Math.abs(uploadRect.left-headerRect.left)<=1,'header and upload left edges do not align');
+        assert(Math.abs(uploadRect.right-headerRect.right)<=1,'header and upload right edges do not align');
+        assert(headerRect.top>=aside.getBoundingClientRect().top,'header crosses sidebar top');
         assert(Math.abs(parseFloat(getComputedStyle(aside).paddingTop)-sidebarTopPadding)<=1,'sidebar top padding differs from Smart Print Layout');
         assert(Math.abs(parseFloat(getComputedStyle(aside).paddingRight)-inset)<=1,'sidebar right padding differs from Smart Print Layout');
         assert(getComputedStyle(aside).scrollbarGutter==='stable','PDF sidebar must retain Smart Print Layout scrollbar gutter');
         const controlHeights=actions.map(node=>node.getBoundingClientRect().height);
         assert(controlHeights.every(h=>Math.abs(h-31)<=1),'header buttons do not match Smart Print Layout 31px height: '+controlHeights);
         const rightGap=bar.getBoundingClientRect().right-logout.getBoundingClientRect().right;
-        assert(Math.abs(rightGap-inset)<=1,'logout button does not match Smart Print Layout right inset: '+rightGap);
+        assert(Math.abs(rightGap)<=1,'logout button is not aligned inside header: '+rightGap);
         // Desktop has an independently scrolling sidebar. On narrow screens
         // both products use document scrolling instead, so skip this branch.
         if(getComputedStyle(aside).overflowY==='auto'){
           const filler=document.createElement('div');filler.style.height='1200px';aside.appendChild(filler);
           aside.scrollTop=200;
           assert(aside.scrollTop>0,'desktop sidebar scrolling failed');
-          assert(bar.getBoundingClientRect().top>=aside.getBoundingClientRect().top-15,'sticky header scrolls out of sidebar view');
+          assert(bar.getBoundingClientRect().top>=aside.getBoundingClientRect().top-1,'sticky header scrolls outside sidebar');
           filler.remove();
           aside.scrollTop=0;
         }
