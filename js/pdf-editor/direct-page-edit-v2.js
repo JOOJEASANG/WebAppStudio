@@ -325,7 +325,7 @@
     document.addEventListener('pdf-import-committed',()=>{directUndo=[];directRedo=[];directUndoArmed=false;setTimeout(()=>{queueDecorate();syncEraseUi();},0);});window.addEventListener('resize',queueDecorate,{passive:true});byId('previewScroll')?.addEventListener('scroll',queueDecorate,{passive:true});
   }
   function installObserver(){const area=byId('previewScroll');if(!area||observer||typeof MutationObserver!=='function')return;observer=new MutationObserver(()=>queueDecorate());observer.observe(area,{childList:true,subtree:true,attributes:true,attributeFilter:['data-selected','data-output-index']});}
-  function install(){root.dataset.pdfDirectPageEdit='1';installStyles();installEvents();installObserver();installGetPageSrcWrapper();installRequestWrappers();installSessionBridge();wrapPrecisionHistory();queueDecorate();syncEraseUi();}
+  function install(){root.dataset.pdfDirectPageEdit='1';installStyles();installEvents();installObserver();installGetPageSrcWrapper();installRequestWrappers();installSessionBridge();wrapPrecisionHistory();if(decorateFrame)cancelAnimationFrame(decorateFrame);decorate();}
 
   window.PdfDirectPageEdit={eraseRegionsForPage,setEraseRegions,addEraseRegion,clearEraseRegions,sourceRectToVisual,visualRectToSource,visibleSelectionToSource,sourceRectToVisible,paintErasesOnSource,enrichSettings,cornerScaleFactor,frameRectForHit,refresh:()=>{queueDecorate();syncEraseUi();},stage:'advanced-direct-scale-edge-crop-whiteout-v2'};
 
