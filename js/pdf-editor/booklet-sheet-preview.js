@@ -232,10 +232,9 @@
     const previews=getPreviewCanvases();
     // A lazy window starts at a global output index, not necessarily zero.
     // Only use an actual image when its global face matches the imposition plan.
-    const source=window.__pdfEditorLazyPreviewActive
-      ? previews.find(canvas=>canvas?.dataset?.lazyOutputIndex===String(side.index))
-      : previews[side.index];
-    const actual=clonePreviewCanvas(source);
+    const actual=window.__pdfEditorLazyPreviewActive
+      ? clonePreviewCanvas(previews.find(canvas=>canvas?.dataset?.lazyOutputIndex===String(side.index)))
+      : clonePreviewCanvas(previews[side.index]);
     const viewport=document.createElement('div');
     viewport.className='booklet-sheet-visual';
     if(actual){
