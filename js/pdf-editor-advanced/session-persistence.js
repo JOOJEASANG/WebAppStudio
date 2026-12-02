@@ -179,13 +179,10 @@ async function cleanupStoragePaths(paths, storage = storageApi()) {
   await Promise.allSettled((paths || []).map(path => storage.ref(path).delete()));
 }
 
-async function trimOldSessions(collection) {
-  const snapshot = await collection.orderBy('createdAt', 'asc').get();
-  const excess = Math.max(0, snapshot.size - MAX_SESSIONS);
-  if (!excess) return;
-  for (const doc of snapshot.docs.slice(0, excess)) {
-    await cleanupStoragePaths(doc.data()?.storagePaths || []);
-    await doc.ref.delete();
+async function ensureNewSessionCapacity(collection) {
+  const snapshot = await collection.get({source:'server'});
+  if (snapshot.size >= MAX_SESSIONS) {
+    throw new Error('편집 저장은 최대 10개까지 가능합니다. 기존 저장본을 덮어쓰거나 직접 삭제해 주세요. 기존 저장본은 자동 삭제하지 않습니다.');
   }
 }
 
@@ -223,7 +220,9 @@ async function saveCurrentSession(mode = 'new') {
   const status = $('advancedSessionSaveStatus');
   setOperationBusy(true, '편집 내용을 저장하는 중...');
   $('advancedSessionSaveConfirm').disabled = true;
+  let committed = false;
   try {
+    if (!target) await ensureNewSessionCapacity(collection);
     if (target) {
       const snap = await collection.doc(target.docId).get();
       const current = snap.exists ? snap.data() : null;
@@ -267,19 +266,18 @@ async function saveCurrentSession(mode = 'new') {
     } else {
       savedDoc = await collection.add({...payload, createdAt: firebase.firestore.FieldValue.serverTimestamp()});
     }
+    committed = true;
     loadedSession = {uid:user.uid, docId:savedDoc.id, sessionId, name:payload.name,
       storagePaths:[...storagePaths], files:[...files]};
     if (target) {
       await cleanupStoragePaths(target.storagePaths.filter(path => !storagePaths.includes(path)), storage);
-    } else {
-      await trimOldSessions(collection).catch(error => console.warn('[pdf-advanced-session] cleanup failed', error));
     }
     status.textContent = `저장 완료 · 원본 재사용 ${files.length-uploadedPaths.length}개 · 업로드 ${uploadedPaths.length}개`;
     setStatus('편집 내용을 저장했습니다.', 'success');
     setTimeout(() => { $('advancedSessionSaveModal').hidden = true; }, 700);
     return true;
   } catch (error) {
-    await cleanupStoragePaths(uploadedPaths, storage);
+    if (!committed) await cleanupStoragePaths(uploadedPaths, storage);
     status.textContent = `저장 실패: ${error.message}`;
     setStatus(`편집 저장 실패: ${error.message}`, 'error');
     return false;
@@ -310,13 +308,18 @@ async function openLoadModal() {
   $('advancedSessionRecovery').hidden = true;
   list.innerHTML = '<div class="advanced-session-empty">저장 목록을 불러오는 중...</div>';
   try {
-    const snapshot = await db.collection('users').doc(user.uid).collection(SESSION_COLLECTION).orderBy('createdAt', 'desc').limit(20).get();
+    const snapshot = await db.collection('users').doc(user.uid).collection(SESSION_COLLECTION).get({source:'server'});
     list.replaceChildren();
     if (snapshot.empty) {
       list.innerHTML = '<div class="advanced-session-empty">저장된 PDF 편집 내용이 없습니다.</div>';
       return;
     }
-    for (const doc of snapshot.docs) {
+    // Firestore orderBy excludes legacy records without createdAt.
+    const savedDate = doc => {
+      const value = doc.data()?.createdAt;
+      return value?.toMillis?.() || Date.parse(value) || 0;
+    };
+    for (const doc of [...snapshot.docs].sort((a,b) => savedDate(b) - savedDate(a))) {
       const data = doc.data();
       const item = document.createElement('div');
       item.className = 'advanced-session-item';

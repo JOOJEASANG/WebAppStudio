@@ -55,3 +55,20 @@ def test_result_cleanup_uses_shorter_retention(monkeypatch):
     result_old.delete.assert_called_once()
     source_recent.delete.assert_not_called()
     result_recent.delete.assert_not_called()
+
+
+@pytest.mark.parametrize("path", [
+    "js/pdf-editor-advanced/session-persistence.js",
+    "js/smart-print-layout/session-persistence.js",
+    "js/print-checker/session-persistence.js",
+])
+def test_all_pdf_session_clients_check_capacity_before_upload(path):
+    from pathlib import Path
+    source = (Path(__file__).resolve().parents[2] / path).read_text(encoding="utf-8")
+    assert "trimOldSessions" not in source
+    assert "snapshot.size >= MAX_SESSIONS" in source
+    assert "if (!target) await ensureNewSessionCapacity(collection);" in source
+    assert source.index("if (!target) await ensureNewSessionCapacity(collection);") < source.index(".put(", source.index("async function saveCurrentSession"))
+    assert ".orderBy('createdAt', 'desc').limit(20)" not in source
+    assert "committed = true;" in source
+    assert "if (!committed" in source
