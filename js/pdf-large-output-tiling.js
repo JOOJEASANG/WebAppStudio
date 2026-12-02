@@ -16,7 +16,8 @@
 
   const MAX_BYTES=500*1024*1024;
   const DIRECT_LIMIT=20*1024*1024;
-  const PAPER={A4:[210,297],A3:[297,420]};
+  const PAPER={A4:[210,297],A3:[297,420],SRA3:[320,450],A3PLUS:[329,483]};
+  const FAVORITES_KEY='program-studio.smart-print.paper-presets.v1';
   const $=id=>document.getElementById(id);
   const mmToPt=mm=>Number(mm)*72/25.4;
   const ptToMm=pt=>Number(pt)*25.4/72;
@@ -84,7 +85,9 @@
       <label class="plot-file">📄🖼️ <strong>PDF / JPG / PNG 파일 선택</strong><small>PDF는 실제 페이지 크기 사용 · 이미지는 300DPI 기준 크기를 자동 계산 후 수정 가능</small><input id="plotFileInput" type="file" accept="application/pdf,image/jpeg,image/png"></label>
       <div class="plot-summary" id="plotSourceSummary"></div>
       <div class="plot-grid">
-        <div class="plot-field"><label>출력 용지</label><select class="plot-input" id="plotPaper"><option value="A3" selected>A3 · 297×420mm</option><option value="A4">A4 · 210×297mm</option></select></div>
+        <div class="plot-field"><label>출력 용지</label><select class="plot-input" id="plotPaper"><option value="A3" selected>A3 · 297×420mm</option><option value="A4">A4 · 210×297mm</option><option value="SRA3">SRA3 · 320×450mm</option><option value="A3PLUS">A3+ · 329×483mm</option><option value="CUSTOM">사용자 지정</option></select></div>
+        <div class="plot-field" id="plotCustomPaper"><label>사용자 용지 가로·세로 (mm)</label><div class="plot-size-row"><input id="plotPaperW" class="plot-input" aria-label="용지 가로" type="number" min="50" max="2000" step="0.1" value="305"><input id="plotPaperH" class="plot-input" aria-label="용지 세로" type="number" min="50" max="2000" step="0.1" value="457"></div></div>
+        <div class="plot-field" style="grid-column:1/-1"><label>자주 쓰는 용지 · 공통 저장</label><div class="plot-size-row"><select id="plotFavorite" class="plot-input" aria-label="저장 용지"></select><input id="plotFavoriteName" class="plot-input" maxlength="32" placeholder="규격 이름"></div><div class="plot-actions"><button type="button" id="plotFavoriteSave" class="plot-btn cancel">현재 용지 저장</button><button type="button" id="plotFavoriteDelete" class="plot-btn cancel">선택 용지 삭제</button></div></div>
         <div class="plot-field"><label>용지 방향</label><select class="plot-input" id="plotOrientation"><option value="auto" selected>자동 · 장수 적은 방향</option><option value="portrait">세로 고정</option><option value="landscape">가로 고정</option></select></div>
         <div class="plot-field"><label>프린터 사방 비인쇄 여백</label><input class="plot-input" id="plotMargin" type="number" min="0" max="20" step="0.5" value="3"></div>
         <div class="plot-field"><label>이어 붙이기 방식</label><select class="plot-input" id="plotOverlap"><option value="0">맞대기 · 겹침 없음</option><option value="1">1mm 겹침</option><option value="2" selected>2mm 겹침 · 권장</option><option value="3">3mm 겹침</option><option value="5">5mm 겹침</option><option value="10">10mm 겹침</option></select></div>
@@ -101,10 +104,53 @@
     $('plotImageWidth').addEventListener('input',()=>syncImageDimension('width'));
     $('plotImageHeight').addEventListener('input',()=>syncImageDimension('height'));
     $('plotKeepRatio').addEventListener('change',renderPreview);
+    for(const id of ['plotPaperW','plotPaperH'])$(id).addEventListener('input',renderPreview);
+    $('plotFavorite').addEventListener('change',()=>{
+      const item=readFavorites().find(item=>item.id===$('plotFavorite').value);
+      if(!item)return;
+      $('plotPaper').value='CUSTOM';$('plotPaperW').value=item.width;$('plotPaperH').value=item.height;renderPreview();
+    });
+    $('plotFavoriteSave').addEventListener('click',saveFavorite);
+    $('plotFavoriteDelete').addEventListener('click',deleteFavorite);
+    window.addEventListener('storage',event=>{if(event.key===FAVORITES_KEY)refreshFavorites();});
+    window.addEventListener('shared-paper-favorites-change',refreshFavorites);
+    refreshFavorites();
     overlay.addEventListener('click',event=>{if(event.target===overlay)closeModal();});
   }
 
-  function openModal(){makeModal();$('pdfLargeOutputTilingOverlay')?.classList.add('open');renderPreview();}
+  function validPaper(w,h){return [w,h].every(n=>Number.isFinite(n)&&n>=50&&n<=2000);}
+  function paperDimensions(){
+    return $('plotPaper')?.value==='CUSTOM'?[Number($('plotPaperW').value),Number($('plotPaperH').value)]:(PAPER[$('plotPaper')?.value]||PAPER.A3);
+  }
+  function readFavorites(){
+    if(window.SharedPaperFavorites)return window.SharedPaperFavorites.load();
+    try{const items=JSON.parse(localStorage.getItem(FAVORITES_KEY)||'[]');return Array.isArray(items)?items.filter(p=>p&&typeof p.id==='string'&&typeof p.name==='string'&&validPaper(Number(p.width),Number(p.height))).slice(0,30):[];}catch(_){return[];}
+  }
+  function refreshFavorites(){
+    const select=$('plotFavorite');if(!select)return;const value=select.value;select.replaceChildren(new Option('저장 용지 선택',''));
+    for(const item of readFavorites())select.add(new Option(item.name+' · '+item.width+'×'+item.height+'mm',item.id));select.value=value;
+  }
+  function writeFavorites(items){
+    localStorage.setItem(FAVORITES_KEY,JSON.stringify(items));window.dispatchEvent(new Event('shared-paper-favorites-change'));refreshFavorites();
+  }
+  function saveFavorite(){
+    const name=$('plotFavoriteName').value.trim(),[width,height]=paperDimensions();
+    if(!name||name.length>32||!validPaper(width,height)){setStatus('규격 이름과 50~2,000mm 용지 크기를 입력하세요.',true);return;}
+    try{
+      if(window.SharedPaperFavorites){const result=window.SharedPaperFavorites.save(name,width,height);if(result.error)throw Error(result.error);}
+      else{const items=readFavorites(),previous=items.find(p=>p.name.toLowerCase()===name.toLowerCase());
+        if(!previous&&items.length>=30)throw Error('용지는 최대 30개까지 저장할 수 있습니다.');
+        const item={id:previous?.id||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,9),name,width,height};
+        writeFavorites(previous?items.map(p=>p.id===previous.id?item:p):[...items,item]);}
+      refreshFavorites();setStatus('용지 규격을 저장했습니다.');
+    }catch(error){setStatus(error.message||'용지를 저장하지 못했습니다.',true);}
+  }
+  function deleteFavorite(){
+    const id=$('plotFavorite').value;if(!id)return;
+    if(!window.confirm('선택한 공통 용지 규격을 삭제하시겠습니까?'))return;
+    try{if(window.SharedPaperFavorites){const result=window.SharedPaperFavorites.remove(id);if(result.error)throw Error(result.error);}else writeFavorites(readFavorites().filter(p=>p.id!==id));refreshFavorites();setStatus('용지 규격을 삭제했습니다.');}catch(error){setStatus(error.message||'용지를 삭제하지 못했습니다.',true);}
+  }
+  function openModal(){makeModal();refreshFavorites();$('pdfLargeOutputTilingOverlay')?.classList.add('open');renderPreview();}
   function closeModal(){if(!$('plotRun')?.disabled||!sourceFile)$('pdfLargeOutputTilingOverlay')?.classList.remove('open');}
   function setStatus(text,error=false){const el=$('plotStatus');if(el){el.textContent=text||'';el.style.color=error?'#dc2626':'#2563eb';}}
   function setBusy(busy,label='처리 중...'){const run=$('plotRun');if(run){run.disabled=busy||!sourceFile;run.textContent=busy?label:'분할 출력 PDF 만들기';}['plotClose','plotCancel'].forEach(id=>{if($(id))$(id).disabled=busy;});}
@@ -130,6 +176,7 @@
     const {pdfjs}=await libraries();
     const bytes=await file.arrayBuffer();
     const doc=await pdfjs.getDocument({data:bytes}).promise;
+    try{
     if(doc.numPages>50)throw new Error('대형 분할 출력은 PDF 최대 50페이지까지 지원합니다.');
     const pages=[];
     for(let index=1;index<=doc.numPages;index++){
@@ -137,6 +184,7 @@
       pages.push({widthMm:ptToMm(viewport.width),heightMm:ptToMm(viewport.height)});
     }
     return {kind:'pdf',pages,pageCount:doc.numPages};
+    }finally{await doc.destroy?.();}
   }
 
   function imageElement(file){
@@ -187,7 +235,7 @@
 
   function tileAxis(source,usable,overlap){if(source<=usable)return 1;const step=usable-overlap;return step>0?Math.ceil((source-overlap)/step):999;}
   function pagePlan(widthMm,heightMm){
-    const paper=PAPER[$('plotPaper')?.value]||PAPER.A3;const orientation=$('plotOrientation')?.value||'auto';const margin=Math.max(0,Number($('plotMargin')?.value||0))+(($('plotCropMarks')?.checked)?3:0);const overlap=Math.max(0,Number($('plotOverlap')?.value||0));
+    const paper=paperDimensions();const orientation=$('plotOrientation')?.value||'auto';const margin=Math.max(0,Number($('plotMargin')?.value||0))+(($('plotCropMarks')?.checked)?3:0);const overlap=Math.max(0,Number($('plotOverlap')?.value||0));
     const options=orientation==='auto'?[[paper[0],paper[1]],[paper[1],paper[0]]]:orientation==='landscape'?[[paper[1],paper[0]]]:[[paper[0],paper[1]]];
     return options.map(([pw,ph])=>{const uw=pw-margin*2,uh=ph-margin*2;const cols=tileAxis(widthMm,uw,overlap),rows=tileAxis(heightMm,uh,overlap);return {pw,ph,uw,uh,cols,rows,count:cols*rows};}).sort((a,b)=>a.count-b.count)[0];
   }
@@ -200,6 +248,8 @@
 
   function renderPreview(){
     const title=$('plotPreviewTitle'),countEl=$('plotPreviewCount'),grid=$('plotSheetGrid');grid.innerHTML='';
+    $('plotCustomPaper').hidden=$('plotPaper').value!=='CUSTOM';
+    if(!validPaper(...paperDimensions())){title.textContent='용지 가로·세로는 50~2,000mm로 입력하세요.';countEl.textContent='';return;}
     if(!sourceInfo){title.textContent='파일을 선택하면 예상 분할 장수를 계산합니다.';countEl.textContent='';return;}
     if(sourceInfo.kind==='image')renderImageQuality();
     const pages=currentPages();if(!pages.length){title.textContent='출력 크기를 확인하세요.';countEl.textContent='';return;}
@@ -257,7 +307,9 @@
     if(!sourceFile||!sourceInfo)return;setBusy(true,'분할 PDF 만드는 중...');setStatus('원본 실제 크기를 기준으로 분할 계산 중...');
     try{
       const pdfFile=sourceInfo.kind==='image'?await imageToPdf(sourceFile):sourceFile;
-      const params={paper_size:$('plotPaper').value,orientation:$('plotOrientation').value,printer_margin_mm:Number($('plotMargin').value||3),overlap_mm:Number($('plotOverlap').value||0),add_sheet_labels:!!$('plotLabels').checked,add_crop_marks:!!$('plotCropMarks').checked};
+      const [paper_width_mm,paper_height_mm]=paperDimensions();
+      if(!validPaper(paper_width_mm,paper_height_mm))throw Error('용지 크기를 확인하세요.');
+      const params={paper_size:$('plotPaper').value,paper_width_mm,paper_height_mm,orientation:$('plotOrientation').value,printer_margin_mm:Number($('plotMargin').value||0),overlap_mm:Number($('plotOverlap').value||0),add_sheet_labels:!!$('plotLabels').checked,add_crop_marks:!!$('plotCropMarks').checked};
       const blob=await requestTiling(pdfFile,params);const base=String(sourceFile.name||'large_output').replace(/\.[^.]+$/,'');download(blob,`${base}_분할출력.pdf`);setStatus('분할 출력 PDF 저장 완료. 프린터에서는 배율 100% / 실제 크기로 출력하세요.');
     }catch(error){console.error('[tiling] failed',error);setStatus(error?.message||'분할 출력 PDF를 만들지 못했습니다.',true);if(typeof window.showError==='function')window.showError(error?.message||'분할 출력에 실패했습니다.');}
     finally{setBusy(false);}

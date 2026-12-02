@@ -4,6 +4,7 @@ from __future__ import annotations
 import io
 import math
 from dataclasses import dataclass
+from pathlib import Path
 
 import fitz
 
@@ -12,6 +13,8 @@ PT_TO_MM = 25.4 / 72
 PAPER_SIZES_MM = {
     "A4": (210.0, 297.0),
     "A3": (297.0, 420.0),
+    "SRA3": (320.0, 450.0),
+    "A3PLUS": (329.0, 483.0),
 }
 MAX_SOURCE_PAGES = 50
 MAX_OUTPUT_SHEETS = 500
@@ -45,8 +48,9 @@ def _paper_geometry(
     orientation: str,
     printer_margin_mm: float,
     overlap_mm: float,
+    custom_paper: tuple[float, float] | None = None,
 ) -> tuple[float, float, int, int]:
-    base = PAPER_SIZES_MM.get(paper_size)
+    base = custom_paper if paper_size == "CUSTOM" else PAPER_SIZES_MM.get(paper_size)
     if not base:
         raise ValueError("지원하지 않는 출력 용지입니다.")
 
@@ -122,7 +126,7 @@ def _draw_crop_marks(
 
 
 def tile_pdf_bytes(
-    data: bytes,
+    data: bytes | Path,
     *,
     paper_size: str = "A3",
     orientation: str = "auto",
@@ -130,9 +134,18 @@ def tile_pdf_bytes(
     overlap_mm: float = 0.0,
     add_sheet_labels: bool = False,
     add_crop_marks: bool = False,
+    paper_width_mm: float | None = None,
+    paper_height_mm: float | None = None,
+    output_path: Path | None = None,
 ) -> TilingResult:
     paper_size = str(paper_size or "A3").upper()
     orientation = str(orientation or "auto").lower()
+    custom_paper = None
+    if paper_size == "CUSTOM":
+        if not all(isinstance(n, (int, float)) and math.isfinite(n) and 50 <= n <= 2000
+                   for n in (paper_width_mm, paper_height_mm)):
+            raise ValueError("사용자 용지 가로·세로는 50~2,000mm로 설정하세요.")
+        custom_paper = (float(paper_width_mm), float(paper_height_mm))
     if orientation not in {"auto", "portrait", "landscape"}:
         raise ValueError("출력 방향 설정이 올바르지 않습니다.")
     if not 0 <= printer_margin_mm <= 20:
@@ -143,7 +156,7 @@ def tile_pdf_bytes(
         raise ValueError("재단선 인쇄 공간 확보를 위해 프린터 여백을 17mm 이하로 설정하세요.")
 
     try:
-        source = fitz.open(stream=data, filetype="pdf")
+        source = fitz.open(str(data)) if isinstance(data, Path) else fitz.open(stream=data, filetype="pdf")
     except Exception as exc:
         raise ValueError("PDF 파일을 열 수 없습니다.") from exc
 
@@ -169,6 +182,7 @@ def tile_pdf_bytes(
                 orientation,
                 printer_margin_mm + (CUT_MARK_GUTTER_MM if add_crop_marks else 0.0),
                 overlap_mm,
+                custom_paper,
             )
             if sheet_number + cols * rows > MAX_OUTPUT_SHEETS:
                 raise ValueError(f"분할 결과가 {MAX_OUTPUT_SHEETS}장을 초과합니다. 더 큰 출력 용지를 선택하세요.")
@@ -236,7 +250,7 @@ def tile_pdf_bytes(
 
         buffer = io.BytesIO()
         output.save(
-            buffer,
+            str(output_path) if output_path is not None else buffer,
             garbage=4,
             deflate=True,
             deflate_images=True,
@@ -244,7 +258,7 @@ def tile_pdf_bytes(
             clean=True,
         )
         return TilingResult(
-            data=buffer.getvalue(),
+            data=buffer.getvalue() if output_path is None else b"",
             source_pages=source.page_count,
             sheet_count=output.page_count,
             paper_size=paper_size,

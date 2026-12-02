@@ -240,7 +240,7 @@ def process_storage(uid):
 
     if not isinstance(storage_paths, list) or not storage_paths:
         return _error("PDF 파일 경로가 없습니다.", 400, "PDF_ADVANCED_STORAGE_PATHS_REQUIRED")
-    if len(storage_paths) > MAX_PDF_FILES or len(storage_paths) != len(set(storage_paths)):
+    if len(storage_paths) > MAX_PDF_FILES or any(not isinstance(p, str) for p in storage_paths) or len(storage_paths) != len(set(storage_paths)):
         return _error("PDF 파일 경로가 올바르지 않습니다.", 400, "PDF_ADVANCED_INVALID_STORAGE_PATHS")
     temporary_paths = [p for p in storage_paths if isinstance(p, str) and p.startswith(f"pdf_temp/{uid}/")]
     saved_paths = [p for p in storage_paths if p not in temporary_paths]

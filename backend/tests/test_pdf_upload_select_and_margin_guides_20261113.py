@@ -1,3 +1,4 @@
+import json
 """Regression: selection is ready on initial import; guides never reach PDF bytes."""
 from pathlib import Path
 
@@ -60,4 +61,7 @@ def test_guides_and_page_selection_preserve_server_pdf_generation_contract():
     assert "document.addEventListener('pdf-import-committed'" in guide
     assert "installThumbImportSync();" in selection
     assert "selectedIds" in selection
-    assert '"version": "2026.11.24.002"' in read("version.json")
+    version = json.loads(read("version.json"))["version"]
+    assert f"const APP_VERSION='{version}'" in read("sw.js")
+    assert f"const VERSION='{version}'" in read("js/sw-register.js")
+    assert f"/js/sw-register.js?v={version}" in read("js/firebase-config.js")

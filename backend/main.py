@@ -36,6 +36,7 @@ from routers.preflight import preflight_bp
 from routers.preflight_auto_fix import preflight_auto_fix_bp
 from routers.design_bleed import design_bleed_bp
 from utils.permissions import AccessError, require_program_access_for_request
+from utils.storage_delivery import RESULT_TTL_HOURS
 
 
 flask_app = Flask(__name__)
@@ -218,6 +219,7 @@ def health():
     timeout_sec=600,
     min_instances=0,
     max_instances=2,
+    concurrency=1,  # A 500–800 MiB PDF job must not share instance memory with another request.
 )
 def api(req: https_fn.Request) -> https_fn.Response:
     with flask_app.request_context(req.environ):
@@ -256,6 +258,7 @@ def _normalize_document_paths(
     *,
     uid: str = "",
     collection_id: str = "",
+    preserve_legacy_reference: bool = False,
 ) -> list[str]:
     """Return only Storage paths that are safe for server-side quota cleanup.
 
@@ -311,14 +314,14 @@ def _normalize_document_paths(
         return paths
 
     session_id = str(data.get("sessionId") or "").strip()
-    if not uid or not PDF_SESSION_ID_PATTERN.fullmatch(session_id):
-        logger.warning(
-            "Ignoring persistent PDF paths with invalid ownership metadata collection=%s uid=%s session=%s",
-            collection_id,
-            uid,
-            session_id,
-        )
+    if not uid:
         return []
+    # Legacy records may have no revision ID. The owner prefix and strict
+    # source filename below still establish which objects must be retained.
+    if not PDF_SESSION_ID_PATTERN.fullmatch(session_id):
+        if not preserve_legacy_reference:
+            return []
+        logger.warning("Legacy PDF session revision metadata missing or invalid collection=%s", collection_id)
 
     if collection_id == "print_checker_sessions":
         expected_prefix = f"print_checker_sessions/{uid}/"
@@ -349,7 +352,7 @@ def _normalize_document_paths(
 
 
 def _trim_firestore_group(db, bucket, collection_id: str, limit: int, timestamp_field: str, paths_field: str):
-    """Keep newest bounded user documents and return paths referenced by survivors."""
+    """Collect all saved PDF references; apply existing quotas only to non-PDF collections."""
     grouped = defaultdict(list)
     for snapshot in db.collection_group(collection_id).stream():
         try:
@@ -367,8 +370,16 @@ def _trim_firestore_group(db, bucket, collection_id: str, limit: int, timestamp_
             key=lambda item: _safe_time((item.to_dict() or {}).get(timestamp_field)),
             reverse=True,
         )
-        keep = ordered[:limit]
-        remove = ordered[limit:]
+        if collection_id in PDF_SESSION_COLLECTIONS:
+            # Never enforce PDF quotas by deleting saved work. Concurrent new
+            # saves or legacy accounts can temporarily exceed the UI limit.
+            keep, remove = ordered, []
+            if len(ordered) > limit:
+                logger.warning("Saved PDF quota exceeded collection=%s count=%s; preserving all saved work",
+                               collection_id, len(ordered))
+        else:
+            keep = ordered[:limit]
+            remove = ordered[limit:]
         for snapshot in keep:
             data = snapshot.to_dict() or {}
             referenced.update(
@@ -377,6 +388,7 @@ def _trim_firestore_group(db, bucket, collection_id: str, limit: int, timestamp_
                     paths_field,
                     uid=uid,
                     collection_id=collection_id,
+                    preserve_legacy_reference=collection_id in PDF_SESSION_COLLECTIONS,
                 )
             )
         for snapshot in remove:
@@ -502,17 +514,23 @@ TEMP_OBJECT_PREFIXES = ("pdf_temp/", "preflight_temp/", "pdf_results/")
 
 @scheduler_fn.on_schedule(schedule="every 1 hours")
 def cleanup_temporary_pdfs(event: scheduler_fn.ScheduledEvent) -> None:
-    """Sweep only temporary uploads/results older than 24 hours (hourly)."""
+    """Sweep temporary sources after 24h and generated results after their shorter TTL."""
     del event
+    _cleanup_temporary_objects()
+
+
+def _cleanup_temporary_objects() -> None:
     cutoff = datetime.now(timezone.utc) - timedelta(hours=TEMP_OBJECT_RETENTION_HOURS)
     bucket = _bucket()
     for prefix in TEMP_OBJECT_PREFIXES:
+        prefix_cutoff = (datetime.now(timezone.utc) - timedelta(hours=RESULT_TTL_HOURS)
+                         if prefix == "pdf_results/" else cutoff)
         try:
             blobs = bucket.list_blobs(prefix=prefix)
             for blob in blobs:
                 try:
                     updated = blob.updated
-                    if updated is not None and updated <= cutoff:
+                    if updated is not None and updated <= prefix_cutoff:
                         blob.delete()
                 except Exception:
                     logger.warning(
@@ -530,12 +548,10 @@ def cleanup_temporary_pdfs(event: scheduler_fn.ScheduledEvent) -> None:
 
 @scheduler_fn.on_schedule(schedule="every 24 hours")
 def cleanup_persistent_user_storage(event: scheduler_fn.ScheduledEvent) -> None:
-    """Enforce saved-project/session quotas and remove old unreferenced objects.
+    """Preserve every saved PDF session; reconcile orphan files and other existing quotas.
 
-    Firestore/Storage rules cannot count every object under a user's prefix. This
-    daily server-side reconciliation closes that gap without deleting objects that
-    are still in a valid saved session/project. Newly uploaded orphans receive a
-    24-hour grace period so an in-progress client save cannot be raced by cleanup.
+    Newly uploaded orphans receive a 24-hour grace period. PDF limits are
+    enforced before new saves, never by removing existing saved sessions.
     """
     del event
     db = fa_firestore.client()

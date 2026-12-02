@@ -155,3 +155,11 @@ def test_frontend_exposes_orientation_duplex_pairing_and_final_numbering_control
     assert "smartLayoutDuplexPreview = 'v2-selected-side-centered'" in preview
     assert '.canvas-shell{flex:1;min-height:0;padding:12px;overflow:hidden}' in module
     assert 'requestFitCanvas' in module
+
+
+def test_smart_storage_uses_path_backed_inputs_and_checks_actual_size():
+    source=(ROOT/"backend/routers/pdf_smart_layout.py").read_text(encoding="utf-8")
+    assert "blob.download_to_filename(str(target))" in source
+    assert "blob.download_as_bytes()" not in source
+    assert "actual_total > MAX_STORAGE_TOTAL_BYTES" in source
+    assert "fitz.open(str(data)) if isinstance(data, Path)" in source

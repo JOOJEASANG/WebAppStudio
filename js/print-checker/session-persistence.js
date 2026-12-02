@@ -163,12 +163,10 @@
     await Promise.allSettled((paths || []).map(pathValue => storage.ref(pathValue).delete()));
   }
 
-  async function trimOldSessions(collection, storage) {
-    const snapshot = await collection.orderBy('createdAt', 'asc').get();
-    const excess = Math.max(0, snapshot.size - MAX_SESSIONS);
-    for (const doc of snapshot.docs.slice(0, excess)) {
-      await cleanupStoragePaths(doc.data()?.storagePaths || [], storage);
-      await doc.ref.delete();
+  async function ensureNewSessionCapacity(collection) {
+    const snapshot = await collection.get({source:'server'});
+    if (snapshot.size >= MAX_SESSIONS) {
+      throw new Error('편집 저장은 최대 10개까지 가능합니다. 기존 저장본을 덮어쓰거나 직접 삭제해 주세요. 기존 저장본은 자동 삭제하지 않습니다.');
     }
   }
 
@@ -210,7 +208,9 @@
     status.textContent = '원본 파일을 저장하는 중...';
 
     let storage = null;
+    let committed = false;
     try {
+      if (!target) await ensureNewSessionCapacity(collection);
       storage = await ensureStorageApi();
       if (target) {
         const check = await collection.doc(target.docId).get();
@@ -244,15 +244,15 @@
       } else {
         savedDoc = await collection.add({...payload, createdAt:firebase.firestore.FieldValue.serverTimestamp()});
       }
+      committed = true;
       loadedSession = {uid:user.uid,docId:savedDoc.id,sessionId,name:payload.name,
         storagePaths:[storagePath],file:currentSourceFile};
       if (target && !reused) await cleanupStoragePaths(target.storagePaths, storage);
-      if (!target) await trimOldSessions(collection, storage).catch(error => console.warn('[print-checker-session] cleanup failed', error));
       status.textContent = reused ? '저장 완료 · 원본 재업로드 없음' : '저장 완료 · 새 원본 업로드';
       setTimeout(() => { $('printCheckerSessionSaveModal').hidden = true; }, 650);
       return true;
     } catch (error) {
-      if (storage && !reused) await cleanupStoragePaths([storagePath], storage);
+      if (!committed && storage && !reused) await cleanupStoragePaths([storagePath], storage);
       status.textContent = `저장 실패: ${error.message}`;
       return false;
     } finally {
@@ -283,13 +283,18 @@
       return;
     }
     try {
-      const snapshot = await db.collection('users').doc(user.uid).collection(SESSION_COLLECTION).orderBy('createdAt', 'desc').limit(20).get();
+      const snapshot = await db.collection('users').doc(user.uid).collection(SESSION_COLLECTION).get({source:'server'});
       list.replaceChildren();
       if (snapshot.empty) {
         list.innerHTML = '<div class="checker-session-empty">저장된 인쇄물 검토 내용이 없습니다.</div>';
         return;
       }
-      for (const doc of snapshot.docs) {
+      // Firestore orderBy excludes legacy records without createdAt.
+      const savedDate = doc => {
+        const value = doc.data()?.createdAt;
+        return value?.toMillis?.() || Date.parse(value) || 0;
+      };
+      for (const doc of [...snapshot.docs].sort((a,b) => savedDate(b) - savedDate(a))) {
         const data = doc.data();
         const item = document.createElement('div');
         item.className = 'checker-session-item';

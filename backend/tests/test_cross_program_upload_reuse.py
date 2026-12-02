@@ -28,7 +28,7 @@ def test_print_checker_skips_upload_only_if_its_source_is_identical():
     source = read("js/print-checker/session-persistence.js")
     assert "target.file === currentSourceFile" in source
     assert "if (!reused) await storage.ref(storagePath).put" in source
-    assert "if (storage && !reused) await cleanupStoragePaths([storagePath], storage)" in source
+    assert "if (!committed && storage && !reused) await cleanupStoragePaths([storagePath], storage)" in source
     assert "await db.runTransaction(async transaction" in source
     assert "loadedSession = {uid:window.auth.currentUser.uid,docId" in source
     assert "/js/print-checker/session-persistence.js?v=20261022-1" in read("print-checker/index.html")

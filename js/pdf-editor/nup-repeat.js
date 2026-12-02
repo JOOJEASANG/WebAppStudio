@@ -89,7 +89,13 @@
     });
     if (input.checked) {
       const booklet = byId('bookletCheck');
-      if (booklet?.checked) booklet.checked = false;
+      if (booklet?.checked) {
+        if (window.PdfLayoutBookletTabs?.choose) window.PdfLayoutBookletTabs.choose(false);
+        else {
+          booklet.checked = false;
+          booklet.dispatchEvent(new Event('change',{bubbles:true}));
+        }
+      }
       if (typeof updateBookletPadInfo === 'function') updateBookletPadInfo();
     }
     refreshHint();

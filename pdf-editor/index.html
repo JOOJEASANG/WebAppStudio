@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>PDF 문서 편집기 · Program Studio</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css" />
-  <link rel="stylesheet" href="/css/pdf-layout-booklet-mode.css?v=20261124-2" />
+  <link rel="stylesheet" href="/css/pdf-layout-booklet-mode.css?v=20261202-1" />
   <style>
     :root {
       --primary: #12396d; --accent: #1d9bb2; --bg: #f4f6f8;
@@ -1035,7 +1035,7 @@
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-storage-compat.js"></script>
 <script src="../js/firebase-config.js"></script>
 <script defer src="../js/shared-paper-favorites.js?v=20261124-1"></script>
-<script defer src="../js/pdf-editor/booklet-mode-tabs.js?v=20261124-1"></script>
+<script defer src="../js/pdf-editor/booklet-mode-tabs.js?v=20261202-1"></script>
 <script>const storage = firebase.storage();</script>
 <script src="../js/api.js?v=20261124-export-2"></script>
 <script>
@@ -1082,6 +1082,7 @@ const $ = id => document.getElementById(id);
 function collectEditorState() {
   return {
     nup,
+    normalNupBeforeBooklet: window.PdfLayoutBookletTabs?.getGeneralNup?.() ?? null,
     orderLR,
     landscape,
     showBorder,
@@ -1404,7 +1405,8 @@ async function loadEditorSession(d, docId) {
 
     // Restore settings
     fileNupMap = state.fileNupMap || {};
-    nup = state.nup ?? 2;
+    // Classic booklet always exports two pages per face, including old saves.
+    nup = state.booklet ? 2 : (state.nup ?? 2);
     orderLR = state.orderLR ?? true;
     landscape = state.landscape ?? false;
     showBorder = state.showBorder ?? true;
@@ -1489,6 +1491,7 @@ async function loadEditorSession(d, docId) {
     // Sync N-up button UI (data-nup attribute)
     document.querySelectorAll('.nup-btn').forEach(b => b.classList.toggle('active', parseInt(b.dataset.nup) === nup));
     updateNupBadges?.();
+    window.PdfLayoutBookletTabs?.restoreSession?.(state.normalNupBeforeBooklet ?? state.nup);
 
     // Switch upload mode to 연속 after session load
     document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active', 'break-active'));
@@ -3316,7 +3319,7 @@ $('downloadBtn').addEventListener('click', async () => {
           divider_style: p.dividerContent?.style || 'simple',
         };
       }),
-      nup_default: nup,
+      nup_default: $('bookletCheck')?.checked ? 2 : nup,
       page_order: orderLR ? 'row-major' : 'column-major',
       paper: { width_mm: pw, height_mm: ph },
       margin_h_mm: mh,

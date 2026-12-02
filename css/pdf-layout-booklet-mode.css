@@ -122,3 +122,8 @@ html.pdf-booklet-dual-mode #previewScroll .pdf-booklet-fold-guide-overlay span{
   html.pdf-booklet-dual-mode .pdf-layout-mode-btn strong{font-size:11px}
   html.pdf-booklet-dual-mode .pdf-booklet-quick-actions{grid-template-columns:1fr}
 }
+
+/* Canonical tabs lock classic booklet to two side-by-side pages, regardless
+   of the deferred legacy sheet-preview controller's load order. */
+html.pdf-booklet-dual-mode.pdf-booklet-workflow-active #nupGrid,
+html.pdf-booklet-dual-mode.pdf-booklet-workflow-active #nupRepeatRow{display:none!important}

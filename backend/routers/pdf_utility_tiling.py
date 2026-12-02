@@ -1,13 +1,16 @@
 from __future__ import annotations
 
 import json
+import tempfile
+from pathlib import Path
 
 from flask import Blueprint, request
 
 from routers.pdf_utility import (
     _delete_storage_paths,
     _deliver_pdf,
-    _download_storage_pdf,
+    _download_storage_pdf_to_path,
+    _deliver_pdf_path,
     _error,
     _safe_name,
     _validate_storage_path,
@@ -46,7 +49,7 @@ def _bool(value) -> bool:
     return str(value or "").strip().lower() in {"1", "true", "yes", "on"}
 
 
-def _run_with_uid(uid: str, filename: str, data: bytes):
+def _run_with_uid(uid: str, filename: str, data: bytes | Path, output_path: Path | None = None):
     params = _params()
     try:
         result = tile_pdf_bytes(
@@ -57,6 +60,9 @@ def _run_with_uid(uid: str, filename: str, data: bytes):
             overlap_mm=_float(params.get("overlap_mm"), 0.0),
             add_sheet_labels=_bool(params.get("add_sheet_labels")),
             add_crop_marks=_bool(params.get("add_crop_marks")),
+            paper_width_mm=_float(params.get("paper_width_mm"), 0.0),
+            paper_height_mm=_float(params.get("paper_height_mm"), 0.0),
+            output_path=output_path,
         )
     except ValueError as exc:
         return _error(str(exc), 400, "PDF_TILING_INVALID")
@@ -64,7 +70,9 @@ def _run_with_uid(uid: str, filename: str, data: bytes):
         return _error("대형 분할 출력 PDF 생성 중 오류가 발생했습니다.", 500, "PDF_TILING_INTERNAL")
 
     base = _safe_name(filename, "large_output").rsplit(".", 1)[0]
-    response = _deliver_pdf(uid, result.data, f"{base}_분할출력.pdf", "pdf-utility-tiling")
+    response = (_deliver_pdf_path(uid, output_path, f"{base}_분할출력.pdf", "pdf-utility-tiling")
+                if output_path is not None else
+                _deliver_pdf(uid, result.data, f"{base}_분할출력.pdf", "pdf-utility-tiling"))
     response.headers["X-Tile-Source-Pages"] = str(result.source_pages)
     response.headers["X-Tile-Sheet-Count"] = str(result.sheet_count)
     response.headers["X-Tile-Printer-Margin"] = str(result.printer_margin_mm)
@@ -93,16 +101,21 @@ def tile(uid):
 @require_auth
 def tile_storage(uid):
     payload = request.get_json(silent=True) or {}
-    path = str(payload.get("storage_path") or "")
+    path = ""  # Only an authorized path may be passed to server-side deletion.
     filename = str(payload.get("filename") or "large_output.pdf")
     try:
-        valid_path = _validate_storage_path(uid, path)
-        data = _download_storage_pdf(uid, valid_path)
-        return _run_with_uid(uid, filename, data)
+        path = _validate_storage_path(uid, payload.get("storage_path"))
+        with tempfile.TemporaryDirectory(prefix="pdf-tiling-") as directory:
+            source = Path(directory) / "source.pdf"
+            output = Path(directory) / "output.pdf"
+            _download_storage_pdf_to_path(uid, path, source)
+            return _run_with_uid(uid, filename, source, output)
     except PermissionError as exc:
         return _error(str(exc), 403, "PDF_TILING_STORAGE_FORBIDDEN")
     except ValueError as exc:
         return _error(str(exc), 400, "PDF_TILING_STORAGE_INVALID")
+    except Exception:
+        return _error("대형 분할 출력 원본을 처리할 수 없습니다.", 500, "PDF_TILING_STORAGE_ERROR")
     finally:
         if path:
             _delete_storage_paths([path])

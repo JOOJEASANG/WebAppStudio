@@ -314,6 +314,18 @@ async function apiProcessPdf(files, settings, options = {}) {
   if (!Array.isArray(files) || !files.length) throw new Error('처리할 PDF 파일이 없습니다.');
   if (signal?.aborted) throw _makeAbortError();
 
+  // Reject unsupported output before Storage initialization or any network upload.
+  const maxOutputInputBytes = 500 * 1024 * 1024;
+  const inputBytes = files.reduce((sum, file) => sum + Number(file?.size || 0), 0);
+  let capacityError = '';
+  if (files.length > 50) capacityError = '최종 PDF 생성은 원본 파일 최대 50개까지 지원합니다.';
+  else if (inputBytes > maxOutputInputBytes) capacityError = '최종 PDF 생성용 원본 합계는 최대 500MB입니다. 작업을 나누어 출력해 주세요.';
+  else if (Array.isArray(settings?.pages) && settings.pages.length > 2000) capacityError = '최종 PDF 생성은 작업당 최대 2,000페이지까지 지원합니다. 작업을 나누어 출력해 주세요.';
+  if (capacityError) {
+    _finishManagedPdfOperation(__managedOperation, 'error', capacityError);
+    throw new Error(capacityError);
+  }
+
   _reportProgress(onProgress, 'prepare', 2, '저장 작업 준비 중');
   const st = await _ensureStorage();
   const uid = user.uid;

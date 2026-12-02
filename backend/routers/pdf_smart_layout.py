@@ -4,6 +4,8 @@ import json
 import logging
 from dataclasses import replace
 import re
+import tempfile
+from pathlib import Path
 from firebase_admin import firestore as fa_firestore
 
 import fitz
@@ -150,7 +152,7 @@ def _render_smart_result(uid, raw_settings, settings, trim_width_mm, trim_height
     try:
         for index, data in enumerate(file_bytes):
             try:
-                doc = fitz.open(stream=data, filetype='pdf')
+                doc = fitz.open(str(data)) if isinstance(data, Path) else fitz.open(stream=data, filetype='pdf')
             except Exception as exc:
                 raise ValueError(f'유효한 PDF가 아닙니다: {filenames[index]}') from exc
             docs.append(doc)
@@ -256,7 +258,7 @@ def smart_layout_storage(uid: str):
     except Exception:
         return _error('스마트 배치 설정이 올바르지 않습니다.', 422, 'SMART_LAYOUT_INVALID_SETTINGS')
 
-    if not isinstance(paths, list) or not paths or len(paths) > MAX_FILES or len(set(map(str, paths))) != len(paths):
+    if not isinstance(paths, list) or not paths or len(paths) > MAX_FILES or any(not isinstance(p, str) for p in paths) or len(set(paths)) != len(paths):
         return _error('PDF 파일 경로가 올바르지 않습니다.', 400, 'SMART_LAYOUT_INVALID_PATHS')
     temporary = [p for p in paths if isinstance(p, str) and p.startswith(f'pdf_temp/{uid}/')]
     saved = [p for p in paths if p not in temporary]
@@ -281,7 +283,7 @@ def smart_layout_storage(uid: str):
 
     try:
         bucket = get_bucket()
-        file_bytes = []
+        blobs = []
         total = 0
         for path in paths:
             blob = bucket.blob(path)
@@ -295,9 +297,24 @@ def smart_layout_storage(uid: str):
             total += size
             if total > MAX_STORAGE_TOTAL_BYTES:
                 return _error('PDF 전체 크기는 500MB 이하로 처리해 주세요.', 413, 'SMART_LAYOUT_TOTAL_TOO_LARGE')
-            file_bytes.append(blob.download_as_bytes())
-        filenames = [f'source_{index}.pdf' for index in range(len(paths))]
-        return _render_smart_result(uid, raw_settings, settings, trim_width_mm, trim_height_mm, file_bytes, filenames)
+            blobs.append(blob)
+        # Validate aggregate metadata first; avoid holding 500 MiB of Python
+        # byte buffers alongside MuPDF's decoded resources and output.
+        with tempfile.TemporaryDirectory(prefix='smart-layout-') as directory:
+            local_paths = []
+            actual_total = 0
+            for index, blob in enumerate(blobs):
+                target = Path(directory) / f'source_{index}.pdf'
+                blob.download_to_filename(str(target))
+                size = target.stat().st_size
+                if not 0 < size <= MAX_STORAGE_FILE_BYTES:
+                    return _error('PDF 한 파일은 500MB 이하만 처리할 수 있습니다.', 413, 'SMART_LAYOUT_FILE_TOO_LARGE')
+                actual_total += size
+                if actual_total > MAX_STORAGE_TOTAL_BYTES:
+                    return _error('PDF 전체 크기는 500MB 이하로 처리해 주세요.', 413, 'SMART_LAYOUT_TOTAL_TOO_LARGE')
+                local_paths.append(target)
+            filenames = [path.name for path in local_paths]
+            return _render_smart_result(uid, raw_settings, settings, trim_width_mm, trim_height_mm, local_paths, filenames)
     except Exception:
         logger.exception('Smart layout stored source failed')
         return _error('스마트 배치 원본을 처리할 수 없습니다.', 500, 'SMART_LAYOUT_STORAGE_ERROR')

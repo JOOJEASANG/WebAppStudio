@@ -48,7 +48,7 @@ def test_manuals_disclose_shared_local_browser_storage():
                  "js/program-manuals/pdf-editor.js",
                  "js/program-manuals/pdf-editor-advanced.js"):
         manual=read(path)
-        assert "updated: '2026-11-24'" in manual, path
+        assert f"updated: '{'2026-11-24' if path.endswith('ai-design-maker.js') else '2026-12-02'}'" in manual, path
         assert "브라우저" in manual and ("저장" in manual or "공유" in manual),path
 
 
