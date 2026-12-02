@@ -264,6 +264,7 @@
   async function buildExtremeLayoutPreview() {
     const active = parsedPages.filter((page) => !page.excluded);
     if (!active.length) return;
+    const ticket = typeof beginPdfLayoutPreview === 'function' ? beginPdfLayoutPreview() : null;
     let arranged = active;
     try {
       if (document.getElementById('bookletCheck')?.checked && typeof bookletReorderPreview === 'function') arranged = bookletReorderPreview(active, nup);
@@ -284,6 +285,10 @@
     }
     let shown = output;
     if (window.PdfPrintMarks?.enabled?.()) shown = output.map((canvas) => window.PdfPrintMarks.addMarksToCanvas(canvas, 96 / 25.4));
+    if (ticket && !isCurrentPdfLayoutPreview(ticket)) {
+      for (const canvas of shown) { canvas.width = 1; canvas.height = 1; }
+      return;
+    }
     previewCanvases = shown;
     displayPreview(shown, true);
     document.getElementById('previewPages').textContent = `앞 ${shown.length}개 출력면`;
@@ -300,6 +305,9 @@
     if (!coordinator) return;
 
     window.__pdfEditorFastPreviewGuardInstalledV8 = true;
+    // The viewport renderer is the final preview delegate, regardless of
+    // whether this legacy upload helper or the viewport module loads first.
+    if (window.PdfViewportLazyPreview?.coordinatorInstalled) return;
     const originalTriggerPreview = coordinator.getOriginal();
     coordinator.setDelegate(async (context, args, manual) => {
       if (window.__pdfEditorFastMode && !manual) {

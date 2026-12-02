@@ -3094,13 +3094,29 @@ function showPreviewError(stage, err) {
   showStatus('미리보기 오류(' + stage + '): ' + (msg || ''), 'error');
 }
 
+// All preview paths share a publication ticket. A slow previous N-up render
+// must not replace a newer render or the user's selected layout.
+let pdfLayoutPreviewEpoch = 0;
+function invalidatePdfLayoutPreview() { pdfLayoutPreviewEpoch += 1; }
+function beginPdfLayoutPreview() {
+  return { epoch: ++pdfLayoutPreviewEpoch, nup, booklet: !!$('bookletCheck')?.checked,
+    repeat: !!window.PdfEditorNupRepeat?.enabled?.(), repeatCount: window.PdfEditorNupRepeat?.count?.() };
+}
+function isCurrentPdfLayoutPreview(ticket) {
+  return ticket.epoch === pdfLayoutPreviewEpoch && ticket.nup === nup &&
+    ticket.booklet === !!$('bookletCheck')?.checked &&
+    ticket.repeat === !!window.PdfEditorNupRepeat?.enabled?.() &&
+    ticket.repeatCount === window.PdfEditorNupRepeat?.count?.();
+}
 async function triggerPreview() {
   if (!parsedPages.length) return;
+  const ticket = beginPdfLayoutPreview();
   showStatus('미리보기 생성 중...');
   $('previewBtn').disabled = true; $('downloadBtn').disabled = true;
   await new Promise(r => setTimeout(r, 10));
   let stage = 'init';
   try {
+    if (!isCurrentPdfLayoutPreview(ticket)) return;
     stage = 'filter';
     const active = parsedPages.filter(p => !p.excluded);
     if (!active.length) {
@@ -3113,7 +3129,12 @@ async function triggerPreview() {
     const useBooklet = (document.getElementById('bookletCheck')?.checked) && (nup in BOOKLET_STRIPS);
     const previewPages = useBooklet ? bookletReorderPreview(active, nup) : null;
     stage = 'build-pages';
-    previewCanvases = await buildAllPages(workPreviewPixelsPerMm(active.length), false, previewPages);
+    const rendered = await buildAllPages(workPreviewPixelsPerMm(active.length), false, previewPages);
+    if (!isCurrentPdfLayoutPreview(ticket)) {
+      for (const canvas of rendered || []) { canvas.width = 1; canvas.height = 1; }
+      return;
+    }
+    previewCanvases = rendered;
     if (!previewCanvases || !previewCanvases.length) {
       showPreviewError('build-pages', new Error('출력 페이지가 0개 생성됨 (활성 ' + active.length + '페이지)'));
       $('previewBtn').disabled = false;
@@ -3135,9 +3156,9 @@ async function triggerPreview() {
     $('downloadBtn').disabled = false;
     setTimeout(hideStatus, 2000);
   } catch(e) {
-    showPreviewError(stage, e);
+    if (isCurrentPdfLayoutPreview(ticket)) showPreviewError(stage, e);
   }
-  $('previewBtn').disabled = false;
+  if (isCurrentPdfLayoutPreview(ticket)) $('previewBtn').disabled = false;
 }
 
 updateActualSizeUi();
@@ -3148,7 +3169,7 @@ $('actualTrimGuidesToggle').addEventListener('click',()=>{
   $('actualTrimGuidesToggle').textContent=hidden?'실제 재단선 OFF':'실제 재단선 ON';
 });
 
-$('previewBtn').addEventListener('click', triggerPreview);
+$('previewBtn').addEventListener('click', () => triggerPreview());
 
 // ── Auto-preview (debounced) ──────────────────────────────────────────
 let _autoPreviewTimer = null;
@@ -3408,10 +3429,18 @@ function updateNupBadges() {
 }
 
 document.querySelectorAll('.nup-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
+  btn.addEventListener('click', (event) => {
+    // Mark explicit choices before any deferred standalone startup can run.
+    if (event.isTrusted) window.__pdfLayoutUserNupSelected = true;
+    invalidatePdfLayoutPreview();
     document.querySelectorAll('.nup-btn').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
     nup = parseInt(btn.dataset.nup);
+    // Selecting an ordinary N-up count is an explicit exit from same-page repetition.
+    // Programmatic mode restoration must not alter the saved repeat preference.
+    if (event.isTrusted && !$('bookletCheck')?.checked && window.PdfEditorNupRepeat?.enabled?.()) {
+      window.PdfEditorNupRepeat.setEnabled(false, {schedule:false});
+    }
     const bookletRow = document.getElementById('bookletRow');
     if (bookletRow) {
       const supportsBooklet = nup in BOOKLET_STRIPS;
@@ -3425,7 +3454,7 @@ document.querySelectorAll('.nup-btn').forEach(btn => {
     }
     updateBookletPadInfo();
     updateActualSizeUi();
-    if (parsedPages.length) setTimeout(triggerPreview, 50);
+    if (parsedPages.length) schedulePreview(0);
   });
 });
 $('orderLR').addEventListener('click', () => { orderLR=true; $('orderLR').classList.add('active'); $('orderTB').classList.remove('active'); schedulePreview(200); });
@@ -3452,6 +3481,7 @@ $('bookletBleedEnabled')?.addEventListener('change', () => {
   schedulePreview(120);
 });
 $('bookletCheck')?.addEventListener('change', () => {
+  invalidatePdfLayoutPreview();
   $('bookletSpineOptions').style.display = $('bookletCheck').checked ? '' : 'none';
   updateActualSizeUi();
 });
