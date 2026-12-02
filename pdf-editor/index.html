@@ -3099,14 +3099,15 @@ function showPreviewError(stage, err) {
 let pdfLayoutPreviewEpoch = 0;
 function invalidatePdfLayoutPreview() { pdfLayoutPreviewEpoch += 1; }
 function beginPdfLayoutPreview() {
+  const repeat = !!window.PdfEditorNupRepeat?.enabled?.();
   return { epoch: ++pdfLayoutPreviewEpoch, nup, booklet: !!$('bookletCheck')?.checked,
-    repeat: !!window.PdfEditorNupRepeat?.enabled?.(), repeatCount: window.PdfEditorNupRepeat?.count?.() };
+    repeat, repeatCount: repeat ? window.PdfEditorNupRepeat.count?.() : null };
 }
 function isCurrentPdfLayoutPreview(ticket) {
   return ticket.epoch === pdfLayoutPreviewEpoch && ticket.nup === nup &&
     ticket.booklet === !!$('bookletCheck')?.checked &&
     ticket.repeat === !!window.PdfEditorNupRepeat?.enabled?.() &&
-    ticket.repeatCount === window.PdfEditorNupRepeat?.count?.();
+    (!ticket.repeat || ticket.repeatCount === window.PdfEditorNupRepeat?.count?.());
 }
 async function triggerPreview() {
   if (!parsedPages.length) return;

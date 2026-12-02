@@ -133,3 +133,10 @@ def test_nup_changes_invalidate_old_preview_publication_and_initial_defaults_are
     assert "if (window.PdfViewportLazyPreview?.coordinatorInstalled) return;" in upload
     assert "if(!defaultsApplied&&button&&check)" in boundary
     assert "!window.__pdfLayoutUserNupSelected&&!hasPages" in boundary
+
+
+def test_full_preview_latest_nup_selection_behavior():
+    result = subprocess.run(["node", "backend/tests/pdf_nup_preview_latest_selection_behavior.cjs"],
+                            cwd=ROOT, text=True, capture_output=True, check=False)
+    assert result.returncode == 0, result.stderr or result.stdout
+    assert "latest N-up preview behavior passed" in result.stdout
