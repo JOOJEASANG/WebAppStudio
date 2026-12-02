@@ -49,11 +49,16 @@
         position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;
         overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important;
       }
-      /* PDF layout mirrors Smart Print Layout's sticky header exactly. */
-      html[data-program-sidebar-actions="smart-print-layout"] .ps-program-sidebar-top,
-      html[data-program-sidebar-actions="pdf-editor"] .ps-program-sidebar-top{top:-14px!important;margin:-14px -16px 8px!important;padding:12px 16px!important}
+      html[data-program-sidebar-actions="smart-print-layout"] .ps-program-sidebar-top{top:-14px!important;margin:-14px -16px 8px!important;padding:12px 16px!important}
+      /* PDF layout: the action bar stays in normal flow, inside the sidebar
+         padding. Negative margins/offsets previously collided with the first
+         accordion, especially after a scrollbar or viewport change. */
+      html[data-program-sidebar-actions="pdf-editor"] .ps-program-sidebar-top{
+        top:0!important;margin:0 0 12px!important;padding:8px 0 10px!important;
+        box-sizing:border-box!important;min-width:0!important;border-radius:0!important;
+      }
       html[data-program-sidebar-actions="pdf-editor"] body[data-program-kind="pdf-editor"] .app>aside:first-of-type{
-        padding:14px 16px 22px!important;background:#fff!important;scrollbar-width:thin!important;scrollbar-gutter:stable!important;
+        padding:14px 16px 22px!important;background:#fff!important;scrollbar-width:thin!important;scrollbar-gutter:stable!important;scroll-padding-top:64px;
       }
       html[data-program-sidebar-actions="pdf-editor"] .program-local-actions.ps-program-sidebar-top{
         display:block!important;width:auto!important;overflow:visible!important;white-space:normal!important;
@@ -103,7 +108,7 @@
       }
       @media(max-width:520px){
         html[data-program-sidebar-actions="pdf-editor"] body[data-program-kind="pdf-editor"] .app>aside:first-of-type{padding:12px!important}
-        html[data-program-sidebar-actions="pdf-editor"] .ps-program-sidebar-top{top:0!important;margin:-12px -12px 8px!important;padding:12px!important}
+        html[data-program-sidebar-actions="pdf-editor"] .ps-program-sidebar-top{top:0!important;margin:0 0 12px!important;padding:8px 0 10px!important}
       }
     `;
     document.head.appendChild(style);
