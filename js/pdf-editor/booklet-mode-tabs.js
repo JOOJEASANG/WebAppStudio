@@ -12,6 +12,8 @@
   let savedGeneralNup=null;
 
   function isBooklet(){return !!$('bookletCheck')?.checked;}
+  function activeNup(){return Number(document.querySelector('.nup-btn.active[data-nup]')?.dataset?.nup)||2;}
+  function normalNup(value){return [1,2,4,6,8,9].includes(Number(value))?Number(value):null;}
 
   function paperCenter(){
     try {
@@ -67,9 +69,11 @@
         : '용지 가운데 접지선 기준 · 좌우 페이지 간격 0mm';
     }
     if(booklet){
-      // Native booklet controller also forces spine-center and physical 2-up.
+      // The visible tabs own the mode and enforce fixed 2-up even after a legacy restore.
+      if(activeNup()!==2)document.querySelector('.nup-btn[data-nup="2"]')?.click();
       if($('bookletSpineGather'))$('bookletSpineGather').checked=true;
     }
+    if($('bookletSpineOptions'))$('bookletSpineOptions').style.display=booklet?'':'none';
     alignGuide();
     return true;
   }
@@ -81,10 +85,9 @@
     const selected=document.querySelector('.nup-btn.active[data-nup]');
     if(booklet){
       savedGeneralNup=Number(selected?.dataset?.nup)||2;
-      // The legacy reliability guard rejects booklet for normal-only N-up
-      // 1/9. Move to the supported fixed 2-up BEFORE raising bookletCheck.
-      // Save the original general N-up so it can be restored on exit.
-      if(![2,4,6,8].includes(savedGeneralNup)){
+      // ALL general modes, including 4/6/8, must enter classic two-up.
+      // Remember the general layout before changing the engine state.
+      if(savedGeneralNup!==2){
         document.querySelector('.nup-btn[data-nup="2"]')?.click();
       }
     }
@@ -98,6 +101,12 @@
       if(active!==old)document.querySelector('.nup-btn[data-nup="'+old+'"]')?.click();
       savedGeneralNup=null;
     }
+    sync();
+  }
+
+  function restoreSession(generalNup){
+    // Never carry another document's normal-mode choice into the loaded session.
+    savedGeneralNup=isBooklet()?(normalNup(generalNup)||normalNup(activeNup())):null;
     sync();
   }
 
@@ -161,7 +170,7 @@
     return true;
   }
 
-  window.PdfLayoutBookletTabs={sync,choose,isBooklet,paperCenter,showSheetPreview};
+  window.PdfLayoutBookletTabs={sync,choose,isBooklet,paperCenter,showSheetPreview,restoreSession,getGeneralNup:()=>savedGeneralNup};
   if(document.readyState==='loading'){
     document.addEventListener('DOMContentLoaded',install,{once:true});
   }else if(!install()){

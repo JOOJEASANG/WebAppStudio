@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <title>PDF 배치 모드·중철 접지선 동작 검사</title>
-  <link rel="stylesheet" href="/css/pdf-layout-booklet-mode.css?v=20261124-2">
+  <link rel="stylesheet" href="/css/pdf-layout-booklet-mode.css?v=20261202-1">
   <style>
     body{font:12px sans-serif;color:#243549}
     #previewScroll{width:800px;max-width:100%}
@@ -26,7 +26,11 @@
   </div>
   <p id="pdfLayoutModeDescription"></p>
   <div id="nupGrid">
+    <button type="button" class="nup-btn" data-nup="1">1장</button>
     <button type="button" class="nup-btn" data-nup="2">2장</button>
+    <button type="button" class="nup-btn" data-nup="4">4장</button>
+    <button type="button" class="nup-btn" data-nup="6">6장</button>
+    <button type="button" class="nup-btn" data-nup="8">8장</button>
     <button type="button" class="nup-btn active" data-nup="9">9장</button>
   </div>
   <div id="bookletRow"><input id="bookletCheck" type="checkbox"></div>
@@ -62,7 +66,7 @@
     btn.classList.add('active');
   }));
 </script>
-<script defer src="/js/pdf-editor/booklet-mode-tabs.js?v=20261124-1"></script>
+<script defer src="/js/pdf-editor/booklet-mode-tabs.js?v=20261202-1"></script>
 <script>
   document.addEventListener('DOMContentLoaded',()=>{
     const $=id=>document.getElementById(id);
@@ -118,6 +122,21 @@
       assert($('pdfNormalModeBtn').getAttribute('aria-pressed')==='true','normal mode aria not restored');
       assert(getComputedStyle($('pdfNormalGapField')).display!=='none','general spacing must return');
       assert(getComputedStyle($('bookletSpineOptions')).display==='none','booklet only controls must hide in normal');
+      for(const n of [1,2,4,6,8,9]){
+        document.querySelector('.nup-btn[data-nup="'+n+'"]').click();
+        $('pdfBookletModeBtn').click();
+        assert(document.querySelector('.nup-btn.active')?.dataset.nup==='2','classic booklet must force 2-up from '+n);
+        assert(getComputedStyle($('nupGrid')).display==='none','booklet must hide normal N-up controls');
+        $('pdfNormalModeBtn').click();
+        assert(document.querySelector('.nup-btn.active')?.dataset.nup===String(n),'normal N-up not restored: '+n);
+      }
+      // Simulate a saved document opened after a different normal layout.
+      $('bookletCheck').checked=true;
+      document.querySelector('.nup-btn[data-nup="8"]').click();
+      window.PdfLayoutBookletTabs.restoreSession(6);
+      assert(document.querySelector('.nup-btn.active')?.dataset.nup==='2','legacy restore must use two-up');
+      $('pdfNormalModeBtn').click();
+      assert(document.querySelector('.nup-btn.active')?.dataset.nup==='6','restored normal choice missing');
       $('pdfBookletModeBtn').click();
       $('resetBtn').click();
       assert(!$('bookletCheck').checked,'reset must restore normal mode');

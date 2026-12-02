@@ -336,12 +336,11 @@
   async function buildDescriptorCanvas(descriptor, total, documentCache, temporary) {
     const renderGroup = descriptor.groupPages.slice();
     const start = descriptor.pageIndex * descriptor.perPage;
+    const hydrated = new Map();
     for (let offset = 0; offset < descriptor.sourcePages.length; offset += 1) {
-      renderGroup[start + offset] = await hydrateSourcePage(
-        descriptor.sourcePages[offset],
-        documentCache,
-        temporary,
-      );
+      const page = descriptor.sourcePages[offset];
+      if (!hydrated.has(page)) hydrated.set(page, await hydrateSourcePage(page, documentCache, temporary));
+      renderGroup[start + offset] = hydrated.get(page);
     }
     const repeated = !!descriptor.repeated && !!window.PdfEditorNupRepeat?.enabled?.();
     const ppm=previewPpm();
@@ -467,7 +466,9 @@
       for (let index = 0; index < visibleDescriptors.length; index += 1) {
         const descriptor = visibleDescriptors[index];
         try {
-          canvases.push(await buildDescriptorCanvas(descriptor,descriptors.length,documentCache,temporary));
+          const canvas=await buildDescriptorCanvas(descriptor,descriptors.length,documentCache,temporary);
+          canvas.dataset.lazyOutputIndex=String(descriptor.outputIndex);
+          canvases.push(canvas);
         } finally {
           releaseTemporarySources(temporary);
           temporary.length=0;
@@ -475,11 +476,11 @@
         // Yield only between small batches; yielding after every single output
         // face caused a visibly staggered, stop-start drawing experience.
         if (index > 0 && index % 3 === 2 && index < visibleDescriptors.length - 1) await nextPaint();
-        if (queuedOutputIndex !== null && queuedOutputIndex !== currentOutputIndex) return false;
+        if (queuedOutputIndex !== null) return false;
       }
       // A newer navigation request supersedes this window. Keep the previous
       // preview visible until the latest requested range is ready.
-      if (queuedOutputIndex !== null && queuedOutputIndex !== currentOutputIndex) return false;
+      if (queuedOutputIndex !== null) return false;
       previewCanvases = canvases;
       displayPreview(canvases, true);
       // A windowed preview is complete for the CURRENT source page set even
@@ -511,6 +512,8 @@
     } finally {
       if (byId('previewBtn')) byId('previewBtn').disabled = false;
       releaseTemporarySources(temporary);
+      // Release canceled / failed windows, but never clear the displayed window.
+      if (previewCanvases !== canvases) releaseOldPreviewCanvases(canvases, previewCanvases || []);
       await closeSourceDocuments(documentCache);
     }
   }

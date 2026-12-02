@@ -39,8 +39,8 @@ def test_explicit_mode_switch_wired_to_original_booklet_state():
     assert 'id="pdfBookletSheetPreviewOpenBtn"' in html
     assert 'id="pdfNormalPageOrderField"' in html
     assert 'id="pdfNormalGapField"' in html
-    assert "pdf-editor/booklet-mode-tabs.js?v=20261124-1" in html
-    assert "pdf-layout-booklet-mode.css?v=20261124-2" in html
+    assert "pdf-editor/booklet-mode-tabs.js?v=20261202-1" in html
+    assert "pdf-layout-booklet-mode.css?v=20261202-1" in html
     assert "check.dispatchEvent(new Event('change',{bubbles:true}))" in controller
     assert "check.checked=booklet;" in controller
     assert "savedGeneralNup=Number(selected?.dataset?.nup)||2" in controller
@@ -128,3 +128,18 @@ def test_normal_gap_does_not_leak_into_saddle_stitch_fold(paper_mm):
         normal.close()
         stitched.close()
         src.close()
+
+
+def test_classic_booklet_single_mode_owner_and_global_lazy_face_mapping():
+    html=read("pdf-editor/index.html")
+    tabs=read("js/pdf-editor/booklet-mode-tabs.js")
+    sheet=read("js/pdf-editor/booklet-sheet-preview.js")
+    lazy=read("js/pdf-editor/viewport-lazy-preview.js")
+    assert "if(savedGeneralNup!==2)" in tabs
+    assert "normalNupBeforeBooklet:" in html
+    assert "nup = state.booklet ? 2" in html
+    assert "nup_default: $('bookletCheck')?.checked ? 2 : nup" in html
+    assert "restore&&!canonicalTabs" in sheet
+    assert "canvas?.dataset?.lazyOutputIndex===String(side.index)" in sheet
+    assert "canvas.dataset.lazyOutputIndex=String(descriptor.outputIndex)" in lazy
+    assert "const hydrated = new Map()" in lazy

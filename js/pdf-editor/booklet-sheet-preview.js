@@ -87,6 +87,7 @@
     if(!row||!check||!grid)return false;
 
     const active=!!check.checked;
+    const canonicalTabs=window.PdfLayoutBookletTabs;
     const field=grid.closest('.field');
     const fieldLabel=field?.querySelector(':scope > label');
     if(fieldLabel&&!fieldLabel.dataset.classicBookletNormalLabel){
@@ -110,18 +111,21 @@
         sizeDetails.open=true;
         sizeDetails.dataset.bookletAutoOpened='1';
       }
-      if(previousNormalNup===null){
-        const current=activeNup();
-        previousNormalNup=current===BOOKLET_NUP?null:current;
-      }
-      if(activeNup()!==BOOKLET_NUP)clickNup(BOOKLET_NUP);
-    }else if(restore&&previousNormalNup!==null){
+      if(!canonicalTabs){
+        if(previousNormalNup===null){
+          const current=activeNup();
+          previousNormalNup=current===BOOKLET_NUP?null:current;
+        }
+        if(activeNup()!==BOOKLET_NUP)clickNup(BOOKLET_NUP);
+      }else canonicalTabs.sync();
+    }else if(restore&&!canonicalTabs&&previousNormalNup!==null){
       $('pdfActualSizeDisclosure')?.removeAttribute('data-booklet-auto-opened');
       const restoreNup=previousNormalNup;
       previousNormalNup=null;
       clickNup(restoreNup);
     }
 
+    if(!active&&canonicalTabs) $('pdfActualSizeDisclosure')?.removeAttribute('data-booklet-auto-opened');
     if(typeof updateBookletPadInfo==='function'){
       try{updateBookletPadInfo();}catch(_){}
     }
@@ -226,7 +230,12 @@
     wrap.innerHTML=`<div class="booklet-sheet-side-head"><strong>${face}</strong><span>출력면 ${side.index+1}</span></div>`;
 
     const previews=getPreviewCanvases();
-    const actual=clonePreviewCanvas(previews[side.index]);
+    // A lazy window starts at a global output index, not necessarily zero.
+    // Only use an actual image when its global face matches the imposition plan.
+    const source=window.__pdfEditorLazyPreviewActive
+      ? previews.find(canvas=>canvas?.dataset?.lazyOutputIndex===String(side.index))
+      : previews[side.index];
+    const actual=clonePreviewCanvas(source);
     const viewport=document.createElement('div');
     viewport.className='booklet-sheet-visual';
     if(actual){
@@ -420,14 +429,14 @@
     const check=$('bookletCheck');
     check?.addEventListener('change',()=>{
       const enabled=!!check.checked;
-      if(enabled&&activeNup()!==BOOKLET_NUP)previousNormalNup=activeNup();
+      if(!window.PdfLayoutBookletTabs&&enabled&&activeNup()!==BOOKLET_NUP)previousNormalNup=activeNup();
       syncClassicBookletMode({restore:!enabled});
       requestPreview(60);
     });
     document.addEventListener('click',event=>{
       const button=event.target?.closest?.('.nup-btn[data-nup]');
       if(!button)return;
-      if(!isBookletEnabled())previousNormalNup=Number(button.dataset.nup)||null;
+      if(!window.PdfLayoutBookletTabs&&!isBookletEnabled())previousNormalNup=Number(button.dataset.nup)||null;
       setTimeout(()=>syncClassicBookletMode(),0);
     },true);
     $('resetBtn')?.addEventListener('click',()=>setTimeout(()=>{
