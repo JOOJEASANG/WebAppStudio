@@ -258,6 +258,7 @@ def _normalize_document_paths(
     *,
     uid: str = "",
     collection_id: str = "",
+    preserve_legacy_reference: bool = False,
 ) -> list[str]:
     """Return only Storage paths that are safe for server-side quota cleanup.
 
@@ -318,6 +319,8 @@ def _normalize_document_paths(
     # Legacy records may have no revision ID. The owner prefix and strict
     # source filename below still establish which objects must be retained.
     if not PDF_SESSION_ID_PATTERN.fullmatch(session_id):
+        if not preserve_legacy_reference:
+            return []
         logger.warning("Legacy PDF session revision metadata missing or invalid collection=%s", collection_id)
 
     if collection_id == "print_checker_sessions":
@@ -385,6 +388,7 @@ def _trim_firestore_group(db, bucket, collection_id: str, limit: int, timestamp_
                     paths_field,
                     uid=uid,
                     collection_id=collection_id,
+                    preserve_legacy_reference=collection_id in PDF_SESSION_COLLECTIONS,
                 )
             )
         for snapshot in remove:
@@ -512,6 +516,10 @@ TEMP_OBJECT_PREFIXES = ("pdf_temp/", "preflight_temp/", "pdf_results/")
 def cleanup_temporary_pdfs(event: scheduler_fn.ScheduledEvent) -> None:
     """Sweep temporary sources after 24h and generated results after their shorter TTL."""
     del event
+    _cleanup_temporary_objects()
+
+
+def _cleanup_temporary_objects() -> None:
     cutoff = datetime.now(timezone.utc) - timedelta(hours=TEMP_OBJECT_RETENTION_HOURS)
     bucket = _bucket()
     for prefix in TEMP_OBJECT_PREFIXES:

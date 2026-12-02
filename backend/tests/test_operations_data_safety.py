@@ -50,7 +50,7 @@ def test_result_cleanup_uses_shorter_retention(monkeypatch):
         "pdf_results/": [result_old, result_recent],
     }[prefix]
     monkeypatch.setattr(main, "_bucket", lambda: bucket)
-    main.cleanup_temporary_pdfs(None)
+    main._cleanup_temporary_objects()
     source_old.delete.assert_called_once()
     result_old.delete.assert_called_once()
     source_recent.delete.assert_not_called()

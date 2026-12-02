@@ -1,3 +1,4 @@
+import json
 """Compact PDF left-sidebar output actions keep the existing PDF engines."""
 from pathlib import Path
 import subprocess
@@ -58,4 +59,7 @@ def test_assets_and_cache_versions_are_consistent():
     assert "simple-sidebar-ui.js?v=20261116-1" in read("js/pdf-editor/ui-runtime.js")
     assert "pdf-editor-final-check.js?v=20261112-2" in read("js/pdf-editor/route-runtime.js")
     assert "PDF_UI_RUNTIME_VERSION='20261112-2'" in read("js/program-shell-unify.js")
-    assert '"version": "2026.11.24.002"' in read("version.json")
+    version = json.loads(read("version.json"))["version"]
+    assert f"const APP_VERSION='{version}'" in read("sw.js")
+    assert f"const VERSION='{version}'" in read("js/sw-register.js")
+    assert f"/js/sw-register.js?v={version}" in read("js/firebase-config.js")
