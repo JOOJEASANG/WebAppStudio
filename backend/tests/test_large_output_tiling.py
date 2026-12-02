@@ -92,7 +92,7 @@ def test_tiling_ui_and_api_are_wired_for_pdf_and_images():
     assert "/api/pdf-utility/tile" in frontend
     assert "/api/pdf-utility/tile-storage" in frontend
     assert "pdfLargeOutputTilingScriptV1" in runtime
-    assert "/js/pdf-large-output-tiling.js?v=20261029-1" in runtime
+    assert "/js/pdf-large-output-tiling.js?v=20261202-1" in runtime
     assert "pdf_utility_tiling_bp" in main
     assert '@pdf_utility_tiling_bp.route("/tile"' in router
     assert '@pdf_utility_tiling_bp.route("/tile-storage"' in router
@@ -169,7 +169,7 @@ def test_pdf_utility_menu_and_crop_mark_controls_are_connected():
     assert '<span class="tool-name">대형 분할 출력</span>' in catalog
     assert "'안전 자동 수정','대형 분할 출력'" in curated
     assert 'PDF_SUITE_TILING_MARKER' in loader
-    assert '/js/pdf-large-output-tiling.js?v=20261029-1' in loader
+    assert '/js/pdf-large-output-tiling.js?v=20261202-1' in loader
     assert 'const onUtility=path===' in tiling
     assert 'data-pdfu-tool' in tiling
     assert "button.dataset.pdfuCoreSource!=='대형 분할 출력'" in tiling
@@ -188,3 +188,35 @@ def test_large_pdf_storage_initializes_without_previous_utility_work():
     )
     assert result.returncode==0,result.stdout+result.stderr
     assert "pdf poster Storage first-run behavior passed" in result.stdout
+
+
+def test_custom_paper_path_output_preserves_physical_size_and_vectors(tmp_path):
+    source=tmp_path/"source.pdf"
+    output=tmp_path/"output.pdf"
+    source.write_bytes(_pdf(100,100))
+    result=tile_pdf_bytes(source,paper_size="CUSTOM",paper_width_mm=305,paper_height_mm=457,
+                          orientation="portrait",output_path=output)
+    assert result.sheet_count == 1
+    assert result.data == b""
+    with fitz.open(output) as doc:
+        assert abs(doc[0].rect.width/MM_TO_PT-305)<.01
+        assert abs(doc[0].rect.height/MM_TO_PT-457)<.01
+        assert "VECTOR-TEXT" in doc[0].get_text()
+
+
+def test_tiling_rejects_foreign_path_without_deleting_it(monkeypatch):
+    from flask import Flask
+    from routers import pdf_utility_tiling as router
+    deleted=[]
+    monkeypatch.setattr(router,"_delete_storage_paths",lambda paths:deleted.extend(paths))
+    app=Flask(__name__)
+    with app.test_request_context(json={"storage_path":"pdf_temp/another-user/source.pdf"}):
+        response=router.tile_storage.__wrapped__("owner")
+        assert response.status_code == 403
+        assert deleted == []
+
+
+def test_custom_paper_rejects_invalid_dimensions():
+    import pytest
+    with pytest.raises(ValueError,match="50~2,000"):
+        tile_pdf_bytes(_pdf(100,100),paper_size="CUSTOM",paper_width_mm=0,paper_height_mm=457)
