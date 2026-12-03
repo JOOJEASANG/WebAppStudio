@@ -498,7 +498,7 @@
       paths.push(storagePath);
       showStatus(`${statusLabel} (${index + 1}/${files.length})`);
       setProgress(5 + ((index + 1) / files.length) * 35, '📤', `${index + 1}/${files.length} 파일 업로드 중`);
-      await storageInstance.ref(storagePath).put(file, { contentType: 'application/pdf' });
+      await storageInstance.ref(storagePath).put(file, { contentType: 'application/pdf' }).catch(async error => (await import('/js/storage-upload-recovery.mjs?v=20261203-1')).recoverStorageUpload(error, storagePath, file, user, 'application/pdf'));
     }
     return { storageInstance, paths };
   }
