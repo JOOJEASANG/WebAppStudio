@@ -2175,18 +2175,18 @@
       await ownerPreviewRef.put(ownerPreviewBlob,{
         contentType:'image/jpeg',
         customMetadata:{ownerUid:user.uid,purpose:'ai-design-gallery-preview',designId}
-      });
+      }).catch(async error => (await import('/js/storage-upload-recovery.mjs?v=20261203-1')).recoverStorageUpload(error, ownerPreviewRef.fullPath, ownerPreviewBlob, user, 'image/jpeg'));
       uploadedRefs.push(ownerPreviewRef);
 
       stage='내 배경 업로드';
       await backgroundRef.put(backgroundBlob,{
         contentType:backgroundBlob.type,
         customMetadata:{ownerUid:user.uid,purpose:'ai-design-gallery-background',designId}
-      });
+      }).catch(async error => (await import('/js/storage-upload-recovery.mjs?v=20261203-1')).recoverStorageUpload(error, backgroundRef.fullPath, backgroundBlob, user, backgroundBlob.type));
       uploadedRefs.push(backgroundRef);
       if(logoBlob){
         stage='로고 원본 업로드';
-        await logoRef.put(logoBlob,{contentType:logoBlob.type,customMetadata:{ownerUid:user.uid,purpose:'ai-design-gallery-logo',designId}});
+        await logoRef.put(logoBlob,{contentType:logoBlob.type,customMetadata:{ownerUid:user.uid,purpose:'ai-design-gallery-logo',designId}}).catch(async error => (await import('/js/storage-upload-recovery.mjs?v=20261203-1')).recoverStorageUpload(error, logoRef.fullPath, logoBlob, user, logoBlob.type));
         uploadedRefs.push(logoRef);
       }
 
@@ -2194,7 +2194,7 @@
       await publicPreviewRef.put(publicPreviewBlob,{
         contentType:'image/jpeg',
         customMetadata:{ownerUid:user.uid,purpose:'ai-design-public-preview',designId}
-      });
+      }).catch(async error => (await import('/js/storage-upload-recovery.mjs?v=20261203-1')).recoverStorageUpload(error, publicPreviewRef.fullPath, publicPreviewBlob, user, 'image/jpeg'));
       uploadedRefs.push(publicPreviewRef);
 
       const createdAt=firebase.firestore.Timestamp.now();
