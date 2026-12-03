@@ -89,7 +89,7 @@ async function storageProcess(files, settings, token, signal, onStatus, onProgre
       newlyUploaded.push(path);
       await uploadFile(storage.ref(path), files[index], signal, ratio => {
         onProgress?.(((index + ratio) / files.length) * 45);
-      });
+      }).catch(async error => (await import('/js/storage-upload-recovery.mjs?v=20261203-1')).recoverStorageUpload(error, path, files[index], user, 'application/pdf', signal));
       reusableInputs.set(files[index], {uid:user.uid,path});
     }
     onStatus?.(newlyUploaded.length ? '서버에서 고급 편집 PDF 생성 중...' : '원본 재업로드 없이 PDF 생성 중...');
