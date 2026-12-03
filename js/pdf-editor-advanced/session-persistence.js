@@ -244,7 +244,7 @@ async function saveCurrentSession(mode = 'new') {
       await storage.ref(path).put(files[index], {
         contentType: 'application/pdf',
         customMetadata: { ownerUid: user.uid, purpose: 'pdf-session-source', sessionId },
-      });
+      }).catch(async error => (await import('/js/storage-upload-recovery.mjs?v=20261203-1')).recoverStorageUpload(error, path, files[index], user, 'application/pdf'));
     }
     status.textContent = '편집 상태 저장 중...';
     const payload = {
