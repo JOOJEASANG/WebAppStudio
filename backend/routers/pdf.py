@@ -134,6 +134,9 @@ _SESSION_MAX_FILE_BYTES = 200 * 1024 * 1024
 @pdf_bp.route("/session-source", methods=["GET"])
 @require_auth
 def download_session_source(uid):
+    collection = request.args.get("collection", "pdf_sessions")
+    if collection not in ("pdf_sessions", "pdf_advanced_sessions", "pdf_smart_layout_sessions", "print_checker_sessions"):
+        return _error_response("저장 세션 종류가 올바르지 않습니다.", 400, "SESSION_INVALID_COLLECTION")
     document_id = (request.args.get("session") or "").strip()
     index_raw = (request.args.get("index") or "").strip()
     offset_raw = (request.args.get("offset") or "").strip()
@@ -153,7 +156,7 @@ def download_session_source(uid):
     try:
         snapshot = (
             fa_firestore.client().collection("users").document(uid)
-            .collection("pdf_sessions").document(document_id).get()
+            .collection(collection).document(document_id).get()
         )
     except Exception:
         logger.exception("Saved PDF session metadata lookup failed")
@@ -168,7 +171,11 @@ def download_session_source(uid):
     if not isinstance(paths, list) or index >= len(paths):
         return _error_response("저장된 원본 PDF를 찾지 못했습니다.", 404, "SESSION_FILE_NOT_FOUND")
     expected_path = paths[index]
-    if not _is_saved_source_path(uid, expected_path):
+    if collection == "print_checker_sessions":
+        valid = isinstance(expected_path, str) and re.fullmatch(r"print_checker_sessions/" + re.escape(uid) + r"/[A-Za-z0-9_-]{8,40}/source[.](pdf|png|jpg|webp)", expected_path)
+    else:
+        valid = _is_saved_source_path(uid, expected_path)
+    if not valid:
         return _error_response("저장된 PDF의 경로를 확인할 수 없습니다.", 403, "SESSION_SOURCE_FORBIDDEN")
 
     try:
