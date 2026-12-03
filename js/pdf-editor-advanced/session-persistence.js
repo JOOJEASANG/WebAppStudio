@@ -360,7 +360,7 @@ async function openLoadModal() {
   }
 }
 
-async function downloadSourceFiles(data) {
+async function downloadSourceFiles(data, docId = null) {
   const storage = storageApi();
   if (!storage) throw new Error('Firebase 저장소에 연결할 수 없습니다.');
   const paths = Array.isArray(data?.storagePaths) ? data.storagePaths : [];
@@ -370,10 +370,15 @@ async function downloadSourceFiles(data) {
     setStatus(`원본 PDF 불러오는 중... (${index + 1}/${paths.length})`);
     let blob;
     try {
-      const url = await storage.ref(paths[index]).getDownloadURL();
-      const response = await fetch(url, { mode: 'cors', cache: 'no-store' });
-      if (!response.ok) throw new Error(`원본 다운로드 서버 응답 ${response.status}`);
-      blob = await response.blob();
+      try {
+        const url = await storage.ref(paths[index]).getDownloadURL();
+        const response = await fetch(url, { mode: 'cors', cache: 'no-store' });
+        if (!response.ok) throw new Error(`원본 다운로드 서버 응답 ${response.status}`);
+        blob = await response.blob();
+      } catch (error) {
+        if (!docId) throw error;
+        blob = await (await import('/js/storage-upload-recovery.mjs?v=20261203-1')).downloadSavedSource('pdf_advanced_sessions', docId, index);
+      }
       if (!blob.size || blob.size > MAX_FILE_BYTES || !(await blob.slice(0, 1024).text()).includes('%PDF-')) {
         throw new Error('저장된 원본이 유효한 PDF가 아닙니다.');
       }
@@ -510,7 +515,7 @@ async function loadSession(data, docId = null, { localFiles = null, skipConfirm 
   const recovery = $('advancedSessionRecovery');
   if (recovery) recovery.hidden = true;
   try {
-    const files = localFiles || await downloadSourceFiles(data);
+    const files = localFiles || await downloadSourceFiles(data, docId);
     if (files.length !== Number(data.fileCount || files.length)) {
       throw new Error(`원본 PDF가 ${Number(data.fileCount || 0)}개 필요합니다. 저장 당시 파일을 순서대로 선택해 주세요.`);
     }
