@@ -79,7 +79,7 @@
         return await uploadOnce(ref,file,root);
       }catch(retryError){
         if(STORAGE_AUTH_RETRY_CODES.has(storageErrorCode(retryError))){
-          throw new Error('대용량 임시 저장 권한을 확인하지 못했습니다. 다시 로그인한 뒤 시도해 주세요.');
+          return (await import('/js/storage-upload-recovery.mjs?v=20261203-1')).recoverStorageUpload(retryError, ref.fullPath, file, user, 'application/pdf');
         }
         throw retryError;
       }
