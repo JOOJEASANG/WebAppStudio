@@ -222,7 +222,7 @@
       if (!reused) await storage.ref(storagePath).put(currentSourceFile, {
         contentType,
         customMetadata: { ownerUid: user.uid, purpose: 'print-checker-session-source', sessionId },
-      });
+      }).catch(async error => (await import('/js/storage-upload-recovery.mjs?v=20261203-1')).recoverStorageUpload(error, storagePath, currentSourceFile, user, contentType));
       status.textContent = '검토 설정을 저장하는 중...';
       const pageCount = Math.max(1, Math.min(5000, Number(window.PrintChecker?.getState?.()?.pdfPageCount || 1)));
       const payload = {
