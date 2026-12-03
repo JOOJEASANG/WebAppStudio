@@ -386,7 +386,7 @@
             purpose: 'pdf-session-source',
             sessionId,
           },
-        });
+        }).catch(async error => (await import('/js/storage-upload-recovery.mjs?v=20261203-1')).recoverStorageUpload(error, path, file, user, 'application/pdf'));
       }
 
       setStatus('상태 저장 중...', '#6b7280');
