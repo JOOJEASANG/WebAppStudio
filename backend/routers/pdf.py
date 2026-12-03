@@ -440,6 +440,63 @@ def create_stage_upload(uid):
     return _attach_request_id(response)
 
 
+# Only the same owner-scoped source classes admitted by storage.rules.
+def _authorized_upload_spec(uid, path, mime):
+    if not isinstance(path, str) or not isinstance(mime, str):
+        return None
+    parts = path.split("/")
+    if len(parts) != 4 or parts[1] != uid:
+        return None
+    prefix, _, revision, filename = parts
+    if not _SESSION_ID_RE.fullmatch(revision):
+        return None
+    meta = {"ownerUid": uid, "sessionId": revision}
+    if prefix == "pdf_sessions" and re.fullmatch(r"src_[0-9]{1,2}[.]pdf", filename) and mime == "application/pdf":
+        return 200 * 1024 * 1024, {**meta, "purpose": "pdf-session-source"}
+    if prefix == "print_checker_sessions":
+        types = {"source.pdf": "application/pdf", "source.png": "image/png", "source.jpg": "image/jpeg", "source.webp": "image/webp"}
+        if types.get(filename) == mime:
+            return 200 * 1024 * 1024, {**meta, "purpose": "print-checker-session-source"}
+    if prefix in ("pdf_temp", "preflight_temp") and re.fullmatch(r"[A-Za-z0-9_.-]{1,100}[.][Pp][Dd][Ff]", filename) and mime == "application/pdf":
+        return MAX_PDF_FILE_BYTES, {}
+    if prefix == "preflight_temp" and {"source.jpg":"image/jpeg", "source.jpeg":"image/jpeg", "source.png":"image/png", "source.webp":"image/webp"}.get(filename) == mime:
+        return 100 * 1024 * 1024, {}
+    return None
+
+
+@pdf_bp.route("/authorized-upload", methods=["POST"])
+@require_auth
+def create_authorized_upload(uid):
+    if getattr(g, "program_id", None) != "pdf-editor":
+        return _error_response("관리자 승인 정보를 확인할 수 없습니다.", 403, "UPLOAD_ACCESS_DENIED")
+    origin = request.headers.get("Origin", "")
+    if not re.fullmatch(r"https://program-tool(?:--[A-Za-z0-9-]+)?[.]web[.]app|https://program-tool[.]firebaseapp[.]com", origin):
+        return _error_response("허용되지 않은 업로드 출처입니다.", 403, "UPLOAD_ORIGIN_DENIED")
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", uid):
+        return _error_response("업로드 요청이 올바르지 않습니다.", 400, "UPLOAD_INVALID_REQUEST")
+    path, mime, size = body.get("storage_path"), body.get("content_type"), body.get("size_bytes")
+    spec = _authorized_upload_spec(uid, path, mime)
+    if spec is None:
+        return _error_response("허용되지 않은 원본 저장 경로 또는 형식입니다.", 403, "UPLOAD_PATH_DENIED")
+    limit, metadata = spec
+    if type(size) is not int or not 0 < size <= limit:
+        return _error_response("원본 파일 용량이 허용 범위를 넘었습니다.", 413, "UPLOAD_SIZE_LIMIT")
+    try:
+        blob = _bucket().blob(path)
+        if metadata:
+            blob.metadata = {**metadata, "firebaseStorageDownloadTokens": str(uuid.uuid4())}
+        upload_url = blob.create_resumable_upload_session(
+            content_type=mime, size=size, origin=origin, if_generation_match=0, timeout=30,
+        )
+    except Exception:
+        logger.error("Authorized source upload session creation failed")
+        return _error_response("서버에서 원본 업로드 주소를 발급하지 못했습니다.", 503, "UPLOAD_SESSION_FAILED")
+    response = jsonify({"storage_path": path, "upload_url": upload_url})
+    response.headers["Cache-Control"] = "no-store"
+    return _attach_request_id(response)
+
+
 @pdf_bp.route("/process-storage", methods=["POST"])
 @require_auth
 def process_storage(uid):
