@@ -455,6 +455,21 @@ def _authorized_upload_spec(uid, path, mime):
     if len(parts) != 4 or parts[1] != uid:
         return None
     prefix, _, revision, filename = parts
+    if prefix in ("ai_design_gallery", "ai_design_public_gallery"):
+        if not re.fullmatch(r"[A-Za-z0-9_-]{8,80}", revision):
+            return None
+        meta = {"ownerUid": uid, "designId": revision}
+        if prefix == "ai_design_public_gallery":
+            if filename == "preview.jpg" and mime == "image/jpeg":
+                return 5 * 1024 * 1024, {**meta, "purpose": "ai-design-public-preview"}
+            return None
+        if filename in ("preview.jpg", "background.jpg") and mime == "image/jpeg":
+            purpose = "ai-design-gallery-preview" if filename == "preview.jpg" else "ai-design-gallery-background"
+            return 5 * 1024 * 1024, {**meta, "purpose": purpose}
+        if filename in ("background.original", "logo.original") and mime in ("image/png", "image/jpeg", "image/webp"):
+            purpose = "ai-design-gallery-background" if filename == "background.original" else "ai-design-gallery-logo"
+            return 32 * 1024 * 1024, {**meta, "purpose": purpose}
+        return None
     if not _SESSION_ID_RE.fullmatch(revision):
         return None
     meta = {"ownerUid": uid, "sessionId": revision}
