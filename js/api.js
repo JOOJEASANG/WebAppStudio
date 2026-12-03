@@ -528,7 +528,7 @@ async function _ensurePreflightStoragePath(file, onStatus) {
   const uploadPromise = (async () => {
     onStatus && onStatus('대용량 PDF 임시 업로드 중...');
     try {
-      await st.ref(path).put(file, { contentType: 'application/pdf' });
+      await st.ref(path).put(file, { contentType: 'application/pdf' }).catch(async error => (await import('/js/storage-upload-recovery.mjs?v=20261203-1')).recoverStorageUpload(error, path, file, user, 'application/pdf'));
       __preflightTemp = { file, name: file.name, size: file.size, lastModified: file.lastModified, path };
       return path;
     } catch (err) {
