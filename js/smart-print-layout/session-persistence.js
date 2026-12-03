@@ -376,10 +376,16 @@
       const files = [];
       for (let index = 0; index < paths.length; index += 1) {
         setStatus(`원본 PDF 불러오는 중... (${index + 1}/${paths.length})`);
-        const url = await storage.ref(paths[index]).getDownloadURL();
-        const response = await fetch(url);
-        if (!response.ok) throw new Error(`원본 PDF 다운로드 실패 (${response.status})`);
-        const blob = await response.blob();
+        let blob;
+        try {
+          const url = await storage.ref(paths[index]).getDownloadURL();
+          const response = await fetch(url);
+          if (!response.ok) throw new Error(`원본 PDF 다운로드 실패 (${response.status})`);
+          blob = await response.blob();
+        } catch (error) {
+          blob = await (await import('/js/storage-upload-recovery.mjs?v=20261203-1')).downloadSavedSource('pdf_smart_layout_sessions', docId, index);
+        }
+        if (!blob.size || blob.size > MAX_FILE_BYTES || !(await blob.slice(0, 1024).text()).includes('%PDF-')) throw new Error('저장된 원본 PDF가 올바르지 않습니다.');
         const filename = String(saved.fileNames?.[index] || `session_${index + 1}.pdf`).replace(/[\\/:*?"<>|]/g, '_');
         files.push(new File([blob], filename.toLowerCase().endsWith('.pdf') ? filename : `${filename}.pdf`, { type: 'application/pdf' }));
       }
