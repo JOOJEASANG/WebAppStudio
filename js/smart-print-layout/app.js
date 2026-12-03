@@ -421,7 +421,7 @@
           const path = `pdf_temp/${user.uid}/${sessionId}/${index}.pdf`;
           status(`새 원본 업로드 중... (${index + 1}/${files.length})`);
           paths.push(path); newlyUploaded.push(path);
-          await storage.ref(path).put(files[index], {contentType:'application/pdf'});
+          await storage.ref(path).put(files[index], {contentType:'application/pdf'}).catch(async error => (await import('/js/storage-upload-recovery.mjs?v=20261203-1')).recoverStorageUpload(error, path, files[index], user, 'application/pdf'));
           cachedSources.set(files[index], {uid:user.uid,path});
         }
         status(newlyUploaded.length ? '서버에서 PDF 생성 중...' : '원본 재업로드 없이 PDF 생성 중...');
