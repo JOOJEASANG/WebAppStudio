@@ -183,3 +183,12 @@ def test_a4_preset_buttons_switch_crop_and_width_together():
     assert "applyA4BookletBleedPreset(false)" in html
     assert "if (!cropInner) $('actualWidthMm').value='216'" in html
     assert "$('bookletBleedEnabled').checked?'213':'216'" in html
+
+
+def test_actual_browser_draw_uses_opposite_crop_edges_and_exact_fold():
+    import subprocess
+    from pathlib import Path
+    root=Path(__file__).resolve().parents[2]
+    result=subprocess.run(["node","backend/tests/pdf_booklet_fold_crop_behavior.cjs"],cwd=root,
+                          text=True,capture_output=True,check=False)
+    assert result.returncode==0,result.stderr or result.stdout

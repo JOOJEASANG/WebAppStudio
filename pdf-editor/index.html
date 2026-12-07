@@ -1785,6 +1785,11 @@ function bookletBleedPreviewWarning() {
 }
 
 function applyA4BookletBleedPreset(cropInner = true) {
+  const original=firstSourceSizeMm();
+  if (original && (Math.abs(original.widthMm-216)>0.75 || Math.abs(original.heightMm-303)>0.75)) {
+    showStatus('A4 도련 원본(216×303mm) 전용 설정입니다. 다른 규격은 한 면 출력 크기에서 원본 크기를 선택하세요.','error');
+    return;
+  }
   const booklet=$('bookletCheck');
   if (booklet && !booklet.checked) {
     if (window.PdfLayoutBookletTabs?.choose) window.PdfLayoutBookletTabs.choose(true);

@@ -585,7 +585,7 @@
         // In repeat mode each cut-out tile is an independent print. Margins
         // apply inside EACH half/quarter rather than only at paper edges.
         let layoutGap = gp;
-        if (repeated) layoutGap = 0;
+        if (repeated || spine) layoutGap = 0;
         const cutWidth = pw / cols;
         const cutHeight = ph / rows;
         let usableWidth = repeated
@@ -605,6 +605,7 @@
             bottom: FALLBACK_MARGIN_MM,
           };
           layoutGap = FALLBACK_GAP_MM;
+          if (spine) layoutGap = 0;
           usableWidth = pw - margins.left - margins.right - layoutGap * (cols - 1);
           usableHeight = ph - margins.top - margins.bottom - layoutGap * (rows - 1);
         }
@@ -619,7 +620,7 @@
         output.dataset.marginRightMm = String(margins.right);
         output.dataset.marginTopMm = String(margins.top);
         output.dataset.marginBottomMm = String(margins.bottom);
-        output.dataset.gapMm = String(spine ? 0 : layoutGap);
+        output.dataset.gapMm = String(layoutGap);
         output.dataset.pageNumberAutoReserve = numberSpaceRequested ? 'true' : 'false';
         const context = output.getContext('2d');
         context.fillStyle = '#fff';
