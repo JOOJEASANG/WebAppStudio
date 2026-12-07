@@ -619,7 +619,7 @@
         output.dataset.marginRightMm = String(margins.right);
         output.dataset.marginTopMm = String(margins.top);
         output.dataset.marginBottomMm = String(margins.bottom);
-        output.dataset.gapMm = String(layoutGap);
+        output.dataset.gapMm = String(spine ? 0 : layoutGap);
         output.dataset.pageNumberAutoReserve = numberSpaceRequested ? 'true' : 'false';
         const context = output.getContext('2d');
         context.fillStyle = '#fff';
@@ -641,6 +641,7 @@
           const cutX = column * cutWidth;
           const cutY = row * cutHeight;
           const foldCell = spine ? window.PdfBookletSpineGeometry?.cell(column, pw, margins) : null;
+          if (spine && !foldCell) throw new Error('소책자 중앙 밀착 좌표를 계산하지 못했습니다.');
           const slotW = foldCell ? foldCell.width : cellW;
           const cellX = (foldCell ? foldCell.x
             : margins.left + (repeated ? cutX : column * (cellW + layoutGap))) * mm2px;
@@ -674,7 +675,7 @@
           const innerY = cellY + deltaTop * mm2px;
           const innerWidthPx = innerW * mm2px;
           const innerHeightPx = innerH * mm2px;
-          const rawShift = Number($('bookletInnerShiftMm')?.value || 0);
+          const rawShift = $('bookletBleedEnabled')?.checked && spine ? 0 : Number($('bookletInnerShiftMm')?.value || 0);
           const insideShiftPx = foldCell && Number.isFinite(rawShift)
             ? Math.max(0, Math.min(20, rawShift)) * mm2px * (column === 0 ? 1 : -1) : 0;
           // The source PDF may contain a white strip INSIDE its own page.

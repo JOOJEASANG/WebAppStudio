@@ -270,13 +270,16 @@
       if (document.getElementById('bookletCheck')?.checked && typeof bookletReorderPreview === 'function') arranged = bookletReorderPreview(active, nup);
     } catch (_) {}
     const output = [];
-    const groups = groupByNup(arranged);
+    const booklet = !!document.getElementById('bookletCheck')?.checked;
+    const groups = booklet ? [{n:2,pages:arranged}] : groupByNup(arranged);
     for (const group of groups) {
-      const { cols, rows } = getLayout(group.n);
+      const { cols, rows } = booklet ? {cols:2,rows:1} : getLayout(group.n);
       const perPage = Math.max(1, cols * rows);
       for (let pageIndex = 0; pageIndex < Math.ceil(group.pages.length / perPage); pageIndex += 1) {
         if (output.length >= EXTREME_PREVIEW_OUTPUT_LIMIT) break;
-        const canvas = buildOutputPage(group.pages, pageIndex, cols, rows, 96 / 25.4, false, output.length);
+        const canvas = buildOutputPage.__pdfIndependentMarginOutputV3
+          ? buildOutputPage(group.pages,pageIndex,cols,rows,96/25.4,false,output.length,!!group.repeated)
+          : buildOutputPage(group.pages,pageIndex,cols,rows,96/25.4,false,!!group.repeated,output.length);
         try { applyDocEdits(canvas, output.length, Math.min(EXTREME_PREVIEW_OUTPUT_LIMIT, Math.ceil(arranged.length / perPage)), 96 / 25.4); } catch (_) {}
         output.push(canvas);
         await new Promise((resolve) => setTimeout(resolve, 0));

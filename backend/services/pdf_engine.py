@@ -915,7 +915,7 @@ def build_pdf_document(
                     inner_shift = float(getattr(request, "booklet_inner_shift_mm", 0.0) or 0.0)
                     fold_inner_shift_pt = (
                         inner_shift * pdf_ops.MM_TO_PT * (1 if align == "right" else -1)
-                        if spine else 0.0
+                        if spine and not getattr(request, "booklet_bleed_inner_mm", 0.0) else 0.0
                     )
                     _render_source_page(
                         out_page,

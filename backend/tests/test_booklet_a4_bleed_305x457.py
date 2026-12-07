@@ -152,3 +152,34 @@ def test_browser_preview_and_export_share_the_same_imposed_side_crop():
     assert "? {} // null means inherit the current global margin" in layout
     assert "inner_edge_is_right = (booklet_fold_side == \"left\")" in engine
     assert "clip_rect.x0 += crop" in engine
+
+
+def test_no_crop_preserves_original_216mm_and_center_contact():
+    src=source_document()
+    job=request()
+    job.booklet_bleed_inner_mm=0
+    job.placement_width_mm=216
+    out=build_pdf_document([src],job)
+    try:
+        assert out.page_count==4
+        for face in out:
+            for x in (228,229):
+                red,green,blue=pixel_at_mm(face,x,152.5)
+                assert green>180 and red<100 and blue<100
+            for x in (12,445):
+                assert min(pixel_at_mm(face,x,152.5))>235
+            for x in (13,444):
+                assert min(pixel_at_mm(face,x,152.5))<100
+    finally:
+        out.close()
+        src.close()
+
+
+def test_a4_preset_buttons_switch_crop_and_width_together():
+    from pathlib import Path
+    html=(Path(__file__).resolve().parents[2]/"pdf-editor/index.html").read_text(encoding="utf-8")
+    assert 'id="bookletA4OriginalPresetBtn"' in html
+    assert "applyA4BookletBleedPreset(true)" in html
+    assert "applyA4BookletBleedPreset(false)" in html
+    assert "if (!cropInner) $('actualWidthMm').value='216'" in html
+    assert "$('bookletBleedEnabled').checked?'213':'216'" in html
