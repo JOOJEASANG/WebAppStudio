@@ -625,7 +625,7 @@ def _render_source_page(
                 elif edge=="top": clip_rect.y0+=crop
                 else: clip_rect.y1-=crop
             if clip_rect.is_empty or clip_rect.width <= 0 or clip_rect.height <= 0:
-                raise ValueError("잘라낼 3mm보다 원본 페이지가 작습니다.")
+                raise ValueError(f"잘라낼 {booklet_bleed_inner_mm:g}mm보다 원본 페이지가 작습니다.")
             rotation = -clockwise
             w,h = (clip_rect.height,clip_rect.width) if clockwise in (90,270) else (clip_rect.width,clip_rect.height)
             if w>cell_rect.width+0.15 or h>cell_rect.height+0.15:

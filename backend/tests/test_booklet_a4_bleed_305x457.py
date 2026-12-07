@@ -191,7 +191,7 @@ def test_actual_browser_draw_uses_opposite_crop_edges_and_exact_fold():
     assert result.returncode==0,result.stderr or result.stdout
 
 
-@pytest.mark.parametrize("crop",[0,3])
+@pytest.mark.parametrize("crop",[0,1.5,3,5,20])
 @pytest.mark.parametrize("sizes", [[(210,297)]*4,[(182,257),(148,210),(190,250),(176,248)],[(216,303)]*4])
 def test_universal_source_size_mixed_pages_and_exact_center(crop,sizes):
     src=fitz.open()
@@ -202,19 +202,37 @@ def test_universal_source_size_mixed_pages_and_exact_center(crop,sizes):
     job=PdfProcessRequest(pages=[PageInfo(file_index=0,page_index=i) for i in range(4)],
         paper=PaperSize(width_mm=457,height_mm=305),nup_default=NupValue.two,
         booklet=True,booklet_spine_align=True,booklet_source_size=True,
-        booklet_bleed_inner_mm=crop,margin_h_mm=0,margin_v_mm=0,add_border=True)
+        booklet_bleed_inner_mm=crop,margin_h_mm=0,margin_v_mm=0,add_border=False)
     out=build_pdf_document([src],job)
     try:
         assert out.page_count==2
         for face,pair in zip(out,[(3,0),(1,2)]):
-            strokes=[x["rect"] for x in face.get_drawings() if x.get("type")=="s"]
-            left,right=sorted(strokes,key=lambda r:r.x0)
-            assert left.x1/m==pytest.approx(228.5,abs=.1)
-            assert right.x0/m==pytest.approx(228.5,abs=.1)
-            for rect,idx in zip((left,right),pair):
-                assert rect.width/m==pytest.approx(sizes[idx][0]-crop,abs=.1)
-                assert rect.height/m==pytest.approx(sizes[idx][1],abs=.1)
+            # Test physical painted boundaries rather than the number of
+            # stroke paths: MuPDF may merge coincident rect edges.
+            lw,lh=sizes[pair[0]];rw,rh=sizes[pair[1]]
+            lx=228.5-(lw-crop);rx=228.5+(rw-crop)
+            for x in (lx-1,rx+1):
+                assert min(pixel_at_mm(face,x,152.5))>235
+            assert pixel_at_mm(face,lx+1,152.5)[0]>180
+            assert pixel_at_mm(face,lx+1,152.5)[2]<100
+            assert pixel_at_mm(face,rx-1,152.5)[2]>180
+            assert pixel_at_mm(face,rx-1,152.5)[0]<100
             assert pixel_at_mm(face,228,152.5)[0]>180
+            assert pixel_at_mm(face,228,152.5)[2]<100
             assert pixel_at_mm(face,229,152.5)[2]>180
+            assert pixel_at_mm(face,229,152.5)[0]<100
+            for x,h,color_idx in ((228.5-(lw-crop)/2,lh,0),(228.5+(rw-crop)/2,rh,2)):
+                top=(305-h)/2
+                if top>1: assert min(pixel_at_mm(face,x,top-0.7))>235
+                assert pixel_at_mm(face,x,top+1)[color_idx]>180
     finally:
         out.close();src.close()
+
+
+def test_user_crop_input_rejects_invalid_bounds():
+    payload=request().model_dump()
+    payload.update(booklet_source_size=True,placement_width_mm=None,placement_height_mm=None)
+    for amount in (-0.1,20.1):
+        payload["booklet_bleed_inner_mm"]=amount
+        with pytest.raises(ValueError):
+            PdfProcessRequest.model_validate(payload)

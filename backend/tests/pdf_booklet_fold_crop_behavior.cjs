@@ -34,14 +34,27 @@ console.log('booklet fold crop preview behavior passed');
 context.bookletSourceSizeEnabled=()=>true;
 context.bookletPageSizeMm=page=>page.size;
 for(const [w,h] of [[210,297],[182,257],[148,210],[176,248],[216,303]]){
-  for(const amount of [0,3]){
+  for(const amount of [0,1.5,3,5,20]){
     crop=amount;calls.length=0;
     const source={width:w*10,height:h*10};
     for(let column=0;column<2;column++){
       const cell=context.window.PdfBookletSpineGeometry.cell(column,457,{left:0,right:0,top:0,bottom:0});
       context.drawPageInCell(ctx,source,cell.x,0,cell.width,305,1,cell.align,column===0?'left':'right',0,{pageType:'pdf',size:{widthMm:w,heightMm:h}});
     }
-    assert.deepEqual(calls[0].slice(1),[0,0,(w-amount)*10,h*10,228.5-(w-amount),(305-h)/2,w-amount,h]);
-    assert.deepEqual(calls[1].slice(1),[amount*10,0,(w-amount)*10,h*10,228.5,(305-h)/2,w-amount,h]);
+    const close=(actual,expected)=>{assert.equal(actual.length,expected.length);actual.forEach((v,i)=>assert(Math.abs(v-expected[i])<1e-7));};
+    close(calls[0].slice(1),[0,0,(w-amount)*10,h*10,228.5-(w-amount),(305-h)/2,w-amount,h]);
+    close(calls[1].slice(1),[amount*10,0,(w-amount)*10,h*10,228.5,(305-h)/2,w-amount,h]);
   }
 }
+
+const input={value:'3'};
+const fields={bookletBleedMm:input,bookletBleedEnabled:{checked:true}};
+context.$=id=>fields[id];context.nup=2;context.isBookletLayoutActive=()=>true;
+vm.runInContext(extract('function readBookletCropMm()', 'function bookletSourceSizeEnabled()'),context);
+for(const [value,expected] of [['0',0],['1.5',1.5],['3',3],['5',5],['20',20]]){
+  input.value=value;assert.equal(context.bookletCropInputValid(),true);assert.equal(context.getBookletBleedMm(),expected);
+}
+for(const value of ['','-1','20.1','1.55','NaN']){
+  input.value=value;assert.equal(context.bookletCropInputValid(),false);
+}
+fields.bookletBleedEnabled.checked=false;assert.equal(context.bookletCropInputValid(),true);assert.equal(context.getBookletBleedMm(),0);

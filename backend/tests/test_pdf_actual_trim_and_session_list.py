@@ -10,7 +10,7 @@ def test_actual_trim_is_screen_only_and_follows_rendered_placement():
     assert 'id="actualTrimGuidesToggle"' in html
     assert "recordActualTrimRect(ctx, dx-artworkShiftPx, dy, dw, dh" in html
     assert "appendActualTrimGuides(wrap,canvas)" in html
-    assert "null, insideShiftPx);" in layout
+    assert "null, insideShiftPx, sourcePage);" in layout
     assert "x:rect.x+outer,y:rect.y+outer" in marks
     assert "html.pdf-actual-trim-hidden" in html
     assert "w-=bleed; h-=2*bleed" in html

@@ -195,9 +195,9 @@ class PdfProcessRequest(BaseModel):
     # Optional safe inward move of source artwork on each half of a booklet.
     # This removes visible INNER white bands without shrinking the sheet or leaf.
     booklet_inner_shift_mm: float = Field(default=0.0, ge=0.0, le=20.0)
-    # Optional 3mm INNER bleed crop for 216×303mm PDF pages imposed onto
-    # 457×305mm sheets, preserving the outer/top/bottom bleed at actual size.
-    booklet_bleed_inner_mm: float = Field(default=0.0, ge=0.0, le=3.0)
+    # Optional inward crop per leaf in millimeters. Source-size mode derives
+    # the remaining dimensions from each PDF page; older A4 requests still work.
+    booklet_bleed_inner_mm: float = Field(default=0.0, ge=0.0, le=20.0)
     # Derive every leaf's physical size from its own PDF page, after crop.
     booklet_source_size: bool = False
     repeat_cell_overlays: bool = False
