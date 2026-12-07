@@ -503,6 +503,8 @@
     settings.booklet_inner_shift_mm = settings.booklet_spine_align && Number.isFinite(rawInnerShift)
       ? Math.max(0, Math.min(20, rawInnerShift)) : 0;
     settings.booklet_bleed_inner_mm = settings.booklet_spine_align && $('bookletBleedEnabled')?.checked ? 3 : 0;
+    settings.booklet_source_size = settings.booklet_spine_align && !!($('bookletSourceSize')?.checked || settings.booklet_bleed_inner_mm);
+    if(settings.booklet_source_size){settings.placement_width_mm=null;settings.placement_height_mm=null;settings.booklet_inner_shift_mm=0;}
     settings.facing_pages = facingEnabled();
     settings.page_numbers = settings.page_numbers || {};
     settings.page_numbers.auto_reserve_space = pageNumberAutoReserveEnabled();
@@ -521,7 +523,7 @@
         // When the preset promises a true 213×303mm leaf on a 305mm sheet,
         // old manual per-page insets must not silently reduce its height.
         // Preserve original session overrides; bypass them ONLY for export.
-        const inset = settings.booklet_bleed_inner_mm
+        const inset = settings.booklet_source_size || settings.booklet_bleed_inner_mm
           ? {} // null means inherit the current global margin, never override to 0
           : pageCellMarginOverrides(expandedSources[index]);
         return { ...entry,
@@ -654,7 +656,7 @@
           // side by the DIFFERENCE between this page's final margin and the
           // existing sheet margin: 10mm global + 0mm override => 0mm final.
           const baseMargins = foldCell?.baseMargins || margins;
-          const finalMargins = $('bookletBleedEnabled')?.checked && spine
+          const finalMargins = spine && ($('bookletSourceSize')?.checked || $('bookletBleedEnabled')?.checked)
             ? {...baseMargins}
             : pageCellMargins(sourcePage, baseMargins);
           // A booklet has no gutter: the fold-facing edge of either page
@@ -677,7 +679,7 @@
           const innerY = cellY + deltaTop * mm2px;
           const innerWidthPx = innerW * mm2px;
           const innerHeightPx = innerH * mm2px;
-          const rawShift = $('bookletBleedEnabled')?.checked && spine ? 0 : Number($('bookletInnerShiftMm')?.value || 0);
+          const rawShift = spine && ($('bookletSourceSize')?.checked || $('bookletBleedEnabled')?.checked) ? 0 : Number($('bookletInnerShiftMm')?.value || 0);
           const insideShiftPx = foldCell && Number.isFinite(rawShift)
             ? Math.max(0, Math.min(20, rawShift)) * mm2px * (column === 0 ? 1 : -1) : 0;
           // The source PDF may contain a white strip INSIDE its own page.
@@ -693,7 +695,7 @@
             innerX + insideShiftPx, innerY,
             innerWidthPx, innerHeightPx, mm2px,
             foldCell?.align || 'center',
-            foldCell?(column===0?'left':'right'):null, insideShiftPx);
+            foldCell?(column===0?'left':'right'):null, insideShiftPx, sourcePage);
           context.restore();
           if (repeated) {
             const overlay = document.createElement('canvas');

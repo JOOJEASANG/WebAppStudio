@@ -198,6 +198,8 @@ class PdfProcessRequest(BaseModel):
     # Optional 3mm INNER bleed crop for 216×303mm PDF pages imposed onto
     # 457×305mm sheets, preserving the outer/top/bottom bleed at actual size.
     booklet_bleed_inner_mm: float = Field(default=0.0, ge=0.0, le=3.0)
+    # Derive every leaf's physical size from its own PDF page, after crop.
+    booklet_source_size: bool = False
     repeat_cell_overlays: bool = False
 
     @model_validator(mode="after")
@@ -219,7 +221,12 @@ class PdfProcessRequest(BaseModel):
             NupValue.eight,
         }:
             raise ValueError("소책자 모드는 2, 4, 6, 8-up만 지원합니다")
-        if self.booklet_bleed_inner_mm:
+        if self.booklet_source_size:
+            if not (self.booklet and self.booklet_spine_align and self.nup_default == NupValue.two):
+                raise ValueError("원본 크기 중철은 중앙 밀착 2-up 소책자가 필요합니다")
+            if self.placement_width_mm is not None:
+                raise ValueError("원본 크기 중철과 사용자 지정 크기는 동시에 적용할 수 없습니다")
+        if self.booklet_bleed_inner_mm and not self.booklet_source_size:
             if not (self.booklet and self.nup_default == NupValue.two
                     and self.booklet_spine_align
                     and self.placement_width_mm is not None

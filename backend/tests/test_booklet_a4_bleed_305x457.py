@@ -140,10 +140,6 @@ def test_browser_preview_and_export_share_the_same_imposed_side_crop():
     engine=(root/"backend/services/pdf_engine.py").read_text(encoding="utf-8")
     assert 'id="bookletA4BleedPresetBtn"' in html
     assert 'id="bookletBleedEnabled"' in html
-    assert "'customW').value='305'" in html
-    assert "'customH').value='457'" in html
-    assert "'actualWidthMm').value='213'" in html
-    assert "'actualHeightMm').value='303'" in html
     assert "ctx.drawImage(src,cropX,0,src.width-bleedPx,src.height,dx,dy,dw,dh)" in html
     assert "bookletSide==='right'?bleedPx:0" in html
     assert "booklet_bleed_inner_mm: getBookletBleedMm()" in html
@@ -181,8 +177,9 @@ def test_a4_preset_buttons_switch_crop_and_width_together():
     assert 'id="bookletA4OriginalPresetBtn"' in html
     assert "applyA4BookletBleedPreset(true)" in html
     assert "applyA4BookletBleedPreset(false)" in html
-    assert "if (!cropInner) $('actualWidthMm').value='216'" in html
-    assert "$('bookletBleedEnabled').checked?'213':'216'" in html
+    assert "booklet_source_size: bookletSourceSizeEnabled()" in html
+    assert "const bleedPx=src.width*crop/size.widthMm" in html
+    assert "bookletPageSizeMm(sourcePage)" in html
 
 
 def test_actual_browser_draw_uses_opposite_crop_edges_and_exact_fold():
@@ -192,3 +189,32 @@ def test_actual_browser_draw_uses_opposite_crop_edges_and_exact_fold():
     result=subprocess.run(["node","backend/tests/pdf_booklet_fold_crop_behavior.cjs"],cwd=root,
                           text=True,capture_output=True,check=False)
     assert result.returncode==0,result.stderr or result.stdout
+
+
+@pytest.mark.parametrize("crop",[0,3])
+@pytest.mark.parametrize("sizes", [[(210,297)]*4,[(182,257),(148,210),(190,250),(176,248)],[(216,303)]*4])
+def test_universal_source_size_mixed_pages_and_exact_center(crop,sizes):
+    src=fitz.open()
+    m=MM_TO_PT
+    for i,(w,h) in enumerate(sizes):
+        page=src.new_page(width=w*m,height=h*m)
+        page.draw_rect(page.rect,fill=(1,0,0) if i in (1,3) else (0,0,1),color=None)
+    job=PdfProcessRequest(pages=[PageInfo(file_index=0,page_index=i) for i in range(4)],
+        paper=PaperSize(width_mm=457,height_mm=305),nup_default=NupValue.two,
+        booklet=True,booklet_spine_align=True,booklet_source_size=True,
+        booklet_bleed_inner_mm=crop,margin_h_mm=0,margin_v_mm=0,add_border=True)
+    out=build_pdf_document([src],job)
+    try:
+        assert out.page_count==2
+        for face,pair in zip(out,[(3,0),(1,2)]):
+            strokes=[x["rect"] for x in face.get_drawings() if x.get("type")=="s"]
+            left,right=sorted(strokes,key=lambda r:r.x0)
+            assert left.x1/m==pytest.approx(228.5,abs=.1)
+            assert right.x0/m==pytest.approx(228.5,abs=.1)
+            for rect,idx in zip((left,right),pair):
+                assert rect.width/m==pytest.approx(sizes[idx][0]-crop,abs=.1)
+                assert rect.height/m==pytest.approx(sizes[idx][1],abs=.1)
+            assert pixel_at_mm(face,228,152.5)[0]>180
+            assert pixel_at_mm(face,229,152.5)[2]>180
+    finally:
+        out.close();src.close()

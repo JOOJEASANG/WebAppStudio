@@ -265,6 +265,11 @@
     const active = parsedPages.filter((page) => !page.excluded);
     if (!active.length) return;
     const ticket = typeof beginPdfLayoutPreview === 'function' ? beginPdfLayoutPreview() : null;
+    if (typeof bookletSourceSizeEnabled==='function' && bookletSourceSizeEnabled()) {
+      // Placeholder dimensions are not PDF dimensions. Use real-page hydration.
+      if(window.PdfViewportLazyPreview?.requestRender) return window.PdfViewportLazyPreview.requestRender(0);
+      throw new Error('원본 크기 미리보기 준비가 완료되지 않았습니다. 다시 미리보기를 실행하세요.');
+    }
     let arranged = active;
     try {
       if (document.getElementById('bookletCheck')?.checked && typeof bookletReorderPreview === 'function') arranged = bookletReorderPreview(active, nup);

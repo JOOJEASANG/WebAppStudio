@@ -603,15 +603,16 @@
             </div>
             <small id="bookletInnerShiftHelp" style="display:block;color:#475569;font-size:9px;line-height:1.5;">도련 없는 원본의 안쪽 흰 띠를 보정할 때만 사용합니다. 도련 자동 처리에서는 0mm로 두세요.</small>
             <div style="margin-top:10px;padding:9px;border:1px solid #93c5fd;border-radius:8px;background:white;">
-              <strong style="display:block;font-size:11px;color:#1d4ed8;margin-bottom:6px;">A4 중철 · 안쪽 도련 처리 선택</strong>
-              <button id="bookletA4BleedPresetBtn" type="button" style="width:100%;border:1px solid #2563eb;border-radius:7px;padding:9px 6px;background:#eff6ff;color:#1d4ed8;font-size:11px;font-weight:800;cursor:pointer;">안쪽 3mm 잘라내기 · 213×303mm</button>
-              <button id="bookletA4OriginalPresetBtn" type="button" style="width:100%;margin-top:5px;border:1px solid #2563eb;border-radius:7px;padding:9px 6px;background:#fff;color:#1d4ed8;font-size:11px;font-weight:800;cursor:pointer;">잘라내지 않기 · 원본 216×303mm</button>
-              <small style="display:block;margin-top:5px;color:#475569;font-size:9px;">두 버튼 모두 457×305mm 가로 용지 · 중앙 밀착 · 원본 배율 100% 기준으로 설정합니다.</small>
+              <strong style="display:block;font-size:11px;color:#1d4ed8;margin-bottom:6px;">중철 · 원본 크기 및 안쪽 잘라내기</strong>
+              <button id="bookletA4BleedPresetBtn" type="button" style="width:100%;border:1px solid #2563eb;border-radius:7px;padding:9px 6px;background:#eff6ff;color:#1d4ed8;font-size:11px;font-weight:800;cursor:pointer;">안쪽 3mm 잘라내기 · 원본 100%</button>
+              <button id="bookletA4OriginalPresetBtn" type="button" style="width:100%;margin-top:5px;border:1px solid #2563eb;border-radius:7px;padding:9px 6px;background:#fff;color:#1d4ed8;font-size:11px;font-weight:800;cursor:pointer;">잘라내지 않기 · 원본 100%</button>
+              <small style="display:block;margin-top:5px;color:#475569;font-size:9px;">모든 PDF 규격에 적용됩니다. 현재 선택한 출력 용지와 원본 배율을 유지합니다.</small>
               <label class="checkline" style="margin:8px 0 4px;">
                 <input type="checkbox" id="bookletBleedEnabled">
-                <span style="font-size:10px;font-weight:800;">안쪽 도련 3mm 잘라내기 (해제하면 216×303mm 유지)</span>
+                <span style="font-size:10px;font-weight:800;">안쪽 3mm 잘라내기 (해제하면 원본 폭 유지)</span>
               </label>
-              <p id="bookletBleedStatus" role="status" aria-live="polite" style="font-size:9px;line-height:1.6;color:#475569;margin:4px 0 0;">자동 설정 시 왼쪽 원본의 오른쪽 3mm, 오른쪽 원본의 왼쪽 3mm를 잘라 213×303mm씩 맞붙입니다. 전체 출력 용지는 457×305mm로 유지됩니다.</p>
+              <label class="checkline"><input type="checkbox" id="bookletSourceSize"><span>각 원본의 실제 크기(100%) 유지</span></label>
+              <p id="bookletBleedStatus" role="status" aria-live="polite" style="font-size:9px;line-height:1.6;color:#475569;margin:4px 0 0;">왼쪽 배치의 오른쪽 3mm, 오른쪽 배치의 왼쪽 3mm만 제외합니다. 용지가 작으면 확대된 용지를 선택하세요.</p>
             </div>
           </div>
         </div>
@@ -1100,6 +1101,7 @@ function collectEditorState() {
     bookletSpineGather: !!$('bookletSpineGather')?.checked,
     bookletInnerShiftMm: getBookletInnerShiftMm(),
     bookletBleedEnabled: !!$('bookletBleedEnabled')?.checked,
+    bookletSourceSize: !!$('bookletSourceSize')?.checked,
     actualWidthMm: parseFloat($('actualWidthMm')?.value) || null,
     actualHeightMm: parseFloat($('actualHeightMm')?.value) || null,
     fileNupMap,
@@ -1430,6 +1432,7 @@ async function loadEditorSession(d, docId) {
     if ($('bookletSpineGather')) $('bookletSpineGather').checked = state.bookletSpineGather ?? true;
     if ($('bookletInnerShiftMm')) $('bookletInnerShiftMm').value = String(Math.max(0, Math.min(20, Number(state.bookletInnerShiftMm) || 0)));
     if ($('bookletBleedEnabled')) $('bookletBleedEnabled').checked = !!state.bookletBleedEnabled;
+    if ($('bookletSourceSize')) $('bookletSourceSize').checked = !!(state.bookletSourceSize || state.bookletBleedEnabled);
     if ($('bookletSpineOptions')) $('bookletSpineOptions').style.display = state.booklet ? '' : 'none';
     wmEnabled = state.wmEnabled ?? false; wmText = state.wmText ?? '사본';
     wmOpacity = state.wmOpacity ?? 0.15; wmAngle = state.wmAngle ?? -45; wmColor = state.wmColor ?? '#ff0000';
@@ -1665,6 +1668,7 @@ function normalizeActualSizeMm(value) {
 }
 
 function getActualPlacementSize() {
+  if (bookletSourceSizeEnabled()) return {enabled:false,requested:false,widthMm:null,heightMm:null};
   const widthMm = normalizeActualSizeMm($('actualWidthMm')?.value ?? actualWidthMm);
   const heightMm = normalizeActualSizeMm($('actualHeightMm')?.value ?? actualHeightMm);
   return {
@@ -1764,77 +1768,55 @@ function getBookletBleedMm() {
   return isBookletLayoutActive(nup) && !!$('bookletBleedEnabled')?.checked ? 3 : 0;
 }
 
+function bookletSourceSizeEnabled() {
+  return isBookletLayoutActive(nup) && !!($('bookletSourceSize')?.checked || $('bookletBleedEnabled')?.checked);
+}
+
+// PDF.js viewport dimensions are physical points, not thumbnail pixels.
+// Each leaf gets its own size, including mixed-size source documents.
+function bookletPageSizeMm(page) {
+  if (!page || page.pageType !== 'pdf') return null;
+  const pdf=page.pdfPage;
+  if (!pdf || pdf.__lightweightPdfPage || page.lazyPreviewError) return null;
+  const rotation=((Number(page.rotation||0)%360)+360)%360;
+  if (![0,90,180,270].includes(rotation)) throw new Error('원본 크기 중철은 90도 단위 회전을 지원합니다.');
+  const view=pdf.getViewport({scale:1,rotation:0});
+  let w=Number(view.width)*25.4/72,h=Number(view.height)*25.4/72;
+  if (page.splitSide) w/=2;
+  if (rotation===90||rotation===270) [w,h]=[h,w];
+  return Number.isFinite(w)&&Number.isFinite(h)&&w>0&&h>0?{widthMm:w,heightMm:h}:null;
+}
+
 function bookletBleedPreviewWarning() {
-  const label=$('bookletBleedStatus');
-  if (!label) return;
-  if (!getBookletBleedMm()) {
-    const size=getActualPlacementSize();
-    label.textContent=size.enabled && size.widthMm===216 && size.heightMm===303
-      ? '잘라내지 않음 · 원본 216×303mm씩 중앙 밀착 · 457mm 용지에서는 바깥 여백 각 12.5mm.'
-      : '잘라내지 않음 · 중앙 밀착. 216×303mm 원본은 위 원본 크기 버튼으로 100% 배치할 수 있습니다.';
-    label.style.color='#475569';
-    return;
+  const label=$('bookletBleedStatus'); if(!label)return;
+  const crop=getBookletBleedMm(), sourceMode=bookletSourceSizeEnabled();
+  const source=parsedPages.find(p=>p?.pageType==='pdf'&&!p.excluded);
+  const size=source?bookletPageSizeMm(source):null;
+  const {pw,ph}=getSettings();
+  const fmt=n=>Number(n.toFixed(2));
+  if(!sourceMode){
+    label.textContent='자동 맞춤 또는 지정 크기 · 접지선 중앙 밀착 0mm.';
+    label.style.color='#475569';return;
   }
-  const {pw,ph}=getSettings(), size=getActualPlacementSize(), source=firstSourceSizeMm();
-  const sourceFits=!source||(Math.abs(source.widthMm-216)<=0.75 && Math.abs(source.heightMm-303)<=0.75);
-  const geometryFits=size.enabled && Math.abs(size.widthMm-213)<0.05 && Math.abs(size.heightMm-303)<0.05 && pw>=426 && ph>=303;
-  label.textContent=sourceFits&&geometryFits
-    ? '안쪽 3mm 제외 · 중앙 밀착 · 바깥쪽/상하 도련 유지. 305×457mm 용지는 상하 여유가 각 1mm이므로 출력기 비인쇄 영역을 확인하세요.'
-    : '규격 확인: 원본 각 216×303mm, 한 면 213×303mm, 출력 용지 최소 426×303mm가 필요합니다.';
-  label.style.color=sourceFits&&geometryFits?'#047857':'#b91c1c';
+  label.textContent=(crop?'안쪽 3mm 제거':'잘라내지 않음')+' · 각 원본 100% · 중앙 간격 0mm'
+    +(size?' · 첫 페이지 '+fmt(size.widthMm-crop)+'×'+fmt(size.heightMm)+'mm':'')
+    +' · 출력 용지 '+fmt(pw)+'×'+fmt(ph)+'mm. 용지가 부족하면 크기나 여백을 조정하세요.';
+  label.style.color='#047857';
 }
 
 function applyA4BookletBleedPreset(cropInner = true) {
-  const original=firstSourceSizeMm();
-  if (original && (Math.abs(original.widthMm-216)>0.75 || Math.abs(original.heightMm-303)>0.75)) {
-    showStatus('A4 도련 원본(216×303mm) 전용 설정입니다. 다른 규격은 한 면 출력 크기에서 원본 크기를 선택하세요.','error');
-    return;
-  }
-  const booklet=$('bookletCheck');
-  if (booklet && !booklet.checked) {
-    if (window.PdfLayoutBookletTabs?.choose) window.PdfLayoutBookletTabs.choose(true);
-    else {
-      booklet.checked=true;
-      booklet.dispatchEvent(new Event('change',{bubbles:true}));
-    }
-  }
-  if (nup!==2) document.querySelector('.nup-btn[data-nup="2"]')?.click();
-  $('bookletSpineOptions').style.display='';
-  $('paperSize').value='custom';
-  $('customSizeRow').style.display='grid';
-  $('customW').value='305';
-  $('customH').value='457';
-  landscape=true;
-  $('orientLand').classList.add('active');
-  $('orientPort').classList.remove('active');
-  ['marginH','marginV','gap','marginLeft','marginRight','marginTop','marginBottom'].forEach(id=>{
-    if($(id)) $(id).value='0';
-  });
-  showBorder=false;
-  $('showBorder').checked=false;
-  // Never let a subsequent upload replace the chosen printer-sheet size.
-  $('autoDetectSize').checked=false;
-  // Page-number auto reserve would steal several millimeters from a sheet
-  // with only 1mm of vertical clearance and silently break the fold geometry.
-  pnEnabled=false;
-  $('pnEnabled').checked=false;
-  $('pnSettings').style.display='none';
-  $('actualSizeCheck').checked=true;
-  $('actualSizePreset').value='custom';
-  $('actualWidthMm').value='213';
-  if (!cropInner) $('actualWidthMm').value='216';
-  $('actualHeightMm').value='303';
-  $('bookletInnerShiftMm').value='0';
+  if (!$('bookletCheck')?.checked) window.PdfLayoutBookletTabs?.choose?.(true);
+  $('bookletSourceSize').checked=true;
   $('bookletBleedEnabled').checked=Boolean(cropInner);
+  $('bookletInnerShiftMm').value='0';
+  // Do not change the selected sheet size, margins, or original artwork.
   invalidatePdfLayoutPreview();
-  updateNupBadges();
   updateActualSizeUi();
-  if ($('pdfActualSizeDisclosure')) $('pdfActualSizeDisclosure').open=true;
-  if (parsedPages.length) schedulePreview(120);
+  if (parsedPages.length) schedulePreview(0);
 }
 
 function getBookletInnerShiftMm() {
-  if (!bookletSpineEnabled() || getBookletBleedMm()) return 0;
+  if (!bookletSpineEnabled() || bookletSourceSizeEnabled()) return 0;
   const shift = Number($('bookletInnerShiftMm')?.value ?? 0);
   return Number.isFinite(shift) ? Math.max(0, Math.min(20, shift)) : 0;
 }
@@ -1862,8 +1844,14 @@ function updateActualSizeUi() {
   }
   if (booklet && $('bookletSpineGather')) $('bookletSpineGather').checked=true;
   bookletBleedPreviewWarning();
+  const sourceMode=bookletSourceSizeEnabled();
+  for(const id of ['actualSizeCheck','actualSizePreset','actualWidthMm','actualHeightMm','actualSizeScalePct','actualUseSourceBtn']){
+    if($(id)) $(id).disabled=sourceMode || (['actualWidthMm','actualHeightMm','actualUseSourceBtn'].includes(id)&&!enabled);
+  }
+  if($('bookletInnerShiftMm')) $('bookletInnerShiftMm').disabled=sourceMode;
   const warning = $('actualSizeWarning');
   if (!warning) return;
+  if(sourceMode){warning.textContent='각 원본의 실제 크기(100%)로 중앙 밀착합니다. 사용자 지정 크기는 원본 크기 유지 옵션을 해제하면 적용됩니다.';warning.style.color='#047857';return;}
   if (!enabled) {
     warning.textContent = booklet
       ? '한 면 크기를 지정하지 않으면 접지선에 맞춰 비율을 유지하며 자동 배치합니다.'
@@ -2620,9 +2608,24 @@ function appendActualTrimGuides(wrapper, canvas) {
 }
 
 // ── Draw one page into a cell (auto-rotates 90° when it gives ≥10% better fit) ──
-function drawPageInCell(ctx, src, cellX, cellY, cellW, cellH, mm2px = 1, horizontalAlign = 'center', bookletSide = null, artworkShiftPx = 0) {
+function drawPageInCell(ctx, src, cellX, cellY, cellW, cellH, mm2px = 1, horizontalAlign = 'center', bookletSide = null, artworkShiftPx = 0, sourcePage = null) {
   const alignX = (width) => horizontalAlign === 'right' ? cellX + cellW - width
     : horizontalAlign === 'left' ? cellX : cellX + (cellW - width) / 2;
+  if (bookletSide && typeof bookletSourceSizeEnabled==='function' && bookletSourceSizeEnabled() && sourcePage?.pageType==='pdf') {
+    const size=bookletPageSizeMm(sourcePage);
+    if(!size)throw new Error('원본 페이지의 실제 크기를 읽지 못했습니다. 원본을 다시 불러오세요.');
+    const crop=getBookletBleedMm(), dw=(size.widthMm-crop)*mm2px, dh=size.heightMm*mm2px;
+    if(dw<=0||dw>cellW+0.05*mm2px||dh>cellH+0.05*mm2px)
+      throw new Error('원본 크기 중철: '+Number((size.widthMm-crop).toFixed(2))+'×'+Number(size.heightMm.toFixed(2))+'mm가 배치 칸에 들어가지 않습니다. 용지 크기 또는 여백을 조정하세요.');
+    const dx=alignX(dw),dy=cellY+(cellH-dh)/2;
+    const bleedPx=src.width*crop/size.widthMm;
+    const cropX=bookletSide==='right'?bleedPx:0;
+    recordActualTrimRect(ctx,dx,dy,dw,dh,mm2px,bookletSide,false);
+    ctx.save();ctx.beginPath();ctx.rect(cellX,cellY,cellW,cellH);ctx.clip();
+    ctx.drawImage(src,cropX,0,src.width-bleedPx,src.height,dx,dy,dw,dh);
+    if(showBorder){ctx.strokeStyle='rgba(0,0,0,0.22)';ctx.lineWidth=Math.max(.4,cellW*.002);ctx.strokeRect(dx,dy,dw,dh);}
+    ctx.restore();return;
+  }
   const actual = getActualPlacementSize();
   if (actual?.enabled && actual.widthMm > 0 && actual.heightMm > 0) {
     const pw = src.width, ph = src.height;
@@ -2783,7 +2786,7 @@ function buildOutputPage(groupPages, pageIdx, cols, rows, mm2px, useHi, repeated
     }
     drawPageInCell(ctx, src, cellX + towardFoldPx, cellY,
       placedW, placedH, mm2px, foldCell?.align || 'center',
-      foldCell?(col===0?'left':'right'):null, towardFoldPx);
+      foldCell?(col===0?'left':'right'):null, towardFoldPx, groupPages[idx]);
     ctx.restore();
     if (repeated) {
       const overlay = document.createElement('canvas');
@@ -3117,14 +3120,16 @@ function beginPdfLayoutPreview() {
   const repeat = !!window.PdfEditorNupRepeat?.enabled?.();
   return { epoch: ++pdfLayoutPreviewEpoch, nup, booklet: !!$('bookletCheck')?.checked,
     repeat, repeatCount: repeat ? window.PdfEditorNupRepeat.count?.() : null,
-    bleed: typeof getBookletBleedMm === 'function' ? getBookletBleedMm() : 0 };
+    bleed: typeof getBookletBleedMm === 'function' ? getBookletBleedMm() : 0,
+    sourceSize: typeof bookletSourceSizeEnabled==='function' && bookletSourceSizeEnabled() };
 }
 function isCurrentPdfLayoutPreview(ticket) {
   return ticket.epoch === pdfLayoutPreviewEpoch && ticket.nup === nup &&
     ticket.booklet === !!$('bookletCheck')?.checked &&
     ticket.repeat === !!window.PdfEditorNupRepeat?.enabled?.() &&
     (!ticket.repeat || ticket.repeatCount === window.PdfEditorNupRepeat?.count?.()) &&
-    ticket.bleed === (typeof getBookletBleedMm === 'function' ? getBookletBleedMm() : 0);
+    ticket.bleed === (typeof getBookletBleedMm === 'function' ? getBookletBleedMm() : 0) &&
+    ticket.sourceSize === (typeof bookletSourceSizeEnabled==='function' && bookletSourceSizeEnabled());
 }
 async function triggerPreview() {
   if (!parsedPages.length) return;
@@ -3310,17 +3315,7 @@ $('downloadBtn').addEventListener('click', async () => {
       $('downloadBtn').disabled = false;
       return;
     }
-    if (getBookletBleedMm()) {
-      const source=firstSourceSizeMm();
-      if (!actualPlacement.enabled || Math.abs(actualPlacement.widthMm-213)>0.05
-        || Math.abs(actualPlacement.heightMm-303)>0.05 || pw<426 || ph<303
-        || (source && (Math.abs(source.widthMm-216)>0.75 || Math.abs(source.heightMm-303)>0.75))) {
-        showStatus('A4 도련 자동 처리 조건: 216×303mm 원본 · 213×303mm 한 면 · 426×303mm 이상 출력 용지가 필요합니다.', 'error');
-        $('downloadBtn').disabled=false;
-        return;
-      }
-    }
-
+    // Source-size mode validates every original leaf in the vector engine.
     // The option values, preview format and server format must agree.
     const pnFormatMap = { number: '1', 'page-of': '1/N', 'number-total': '1/N', dash: '-1-', 'dash-total': '-1/N-' };
     const invalidRange = ['pn', 'hf'].find(prefix => {
@@ -3409,6 +3404,7 @@ $('downloadBtn').addEventListener('click', async () => {
       booklet_spine_align: !!$('bookletCheck')?.checked,
       booklet_inner_shift_mm: getBookletInnerShiftMm(),
       booklet_bleed_inner_mm: getBookletBleedMm(),
+      booklet_source_size: bookletSourceSizeEnabled(),
     };
 
     // Expand repeat placements at the export boundary. An API wrapper alone is
@@ -3496,17 +3492,17 @@ $('bookletInnerShiftMm')?.addEventListener('change', () => schedulePreview(100))
 $('bookletA4BleedPresetBtn')?.addEventListener('click', () => applyA4BookletBleedPreset(true));
 $('bookletA4OriginalPresetBtn')?.addEventListener('click', () => applyA4BookletBleedPreset(false));
 $('bookletBleedEnabled')?.addEventListener('change', () => {
-  // A side crop changes the physical width, not the scale of the artwork.
   if (isBookletLayoutActive(nup)) {
-    $('actualSizeCheck').checked=true;
-    $('actualSizePreset').value='custom';
-    $('actualWidthMm').value=$('bookletBleedEnabled').checked?'213':'216';
-    $('actualHeightMm').value='303';
+    $('bookletSourceSize').checked=true;
     $('bookletInnerShiftMm').value='0';
     invalidatePdfLayoutPreview();
   }
-  updateActualSizeUi();
-  schedulePreview(0);
+  updateActualSizeUi();schedulePreview(0);
+});
+$('bookletSourceSize')?.addEventListener('change',()=>{
+  if(!$('bookletSourceSize').checked) $('bookletBleedEnabled').checked=false;
+  $('bookletInnerShiftMm').value='0';
+  invalidatePdfLayoutPreview();updateActualSizeUi();schedulePreview(0);
 });
 $('bookletCheck')?.addEventListener('change', () => {
   invalidatePdfLayoutPreview();
@@ -3718,6 +3714,7 @@ $('resetBtn').addEventListener('click', () => {
   $('bookletSpineGather').checked = true;
   $('bookletInnerShiftMm').value = '0';
   $('bookletBleedEnabled').checked=false;
+  $('bookletSourceSize').checked=false;
   $('bookletSpineOptions').style.display = 'none';
   updateActualSizeUi();
   $('previewScroll').innerHTML = '<div class="empty-state"><div class="icon">📝</div><p>PDF 파일을 업로드하면<br>설정에 따라 <b>자동으로 미리보기</b>가 생성됩니다.</p></div>';
