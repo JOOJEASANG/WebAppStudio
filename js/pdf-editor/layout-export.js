@@ -585,7 +585,8 @@
         // In repeat mode each cut-out tile is an independent print. Margins
         // apply inside EACH half/quarter rather than only at paper edges.
         let layoutGap = gp;
-        if (repeated || spine) layoutGap = 0;
+        if (repeated) layoutGap = 0;
+        if (spine) layoutGap = 0;
         const cutWidth = pw / cols;
         const cutHeight = ph / rows;
         let usableWidth = repeated
