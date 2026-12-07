@@ -264,18 +264,27 @@
   async function buildExtremeLayoutPreview() {
     const active = parsedPages.filter((page) => !page.excluded);
     if (!active.length) return;
+    const ticket = typeof beginPdfLayoutPreview === 'function' ? beginPdfLayoutPreview() : null;
+    if (typeof bookletSourceSizeEnabled==='function' && bookletSourceSizeEnabled()) {
+      // Placeholder dimensions are not PDF dimensions. Use real-page hydration.
+      if(window.PdfViewportLazyPreview?.requestRender) return window.PdfViewportLazyPreview.requestRender(0);
+      throw new Error('원본 크기 미리보기 준비가 완료되지 않았습니다. 다시 미리보기를 실행하세요.');
+    }
     let arranged = active;
     try {
       if (document.getElementById('bookletCheck')?.checked && typeof bookletReorderPreview === 'function') arranged = bookletReorderPreview(active, nup);
     } catch (_) {}
     const output = [];
-    const groups = groupByNup(arranged);
+    const booklet = !!document.getElementById('bookletCheck')?.checked;
+    const groups = booklet ? [{n:2,pages:arranged}] : groupByNup(arranged);
     for (const group of groups) {
-      const { cols, rows } = getLayout(group.n);
+      const { cols, rows } = booklet ? {cols:2,rows:1} : getLayout(group.n);
       const perPage = Math.max(1, cols * rows);
       for (let pageIndex = 0; pageIndex < Math.ceil(group.pages.length / perPage); pageIndex += 1) {
         if (output.length >= EXTREME_PREVIEW_OUTPUT_LIMIT) break;
-        const canvas = buildOutputPage(group.pages, pageIndex, cols, rows, 96 / 25.4, false, output.length);
+        const canvas = buildOutputPage.__pdfIndependentMarginOutputV3
+          ? buildOutputPage(group.pages,pageIndex,cols,rows,96/25.4,false,output.length,!!group.repeated)
+          : buildOutputPage(group.pages,pageIndex,cols,rows,96/25.4,false,!!group.repeated,output.length);
         try { applyDocEdits(canvas, output.length, Math.min(EXTREME_PREVIEW_OUTPUT_LIMIT, Math.ceil(arranged.length / perPage)), 96 / 25.4); } catch (_) {}
         output.push(canvas);
         await new Promise((resolve) => setTimeout(resolve, 0));
@@ -284,6 +293,10 @@
     }
     let shown = output;
     if (window.PdfPrintMarks?.enabled?.()) shown = output.map((canvas) => window.PdfPrintMarks.addMarksToCanvas(canvas, 96 / 25.4));
+    if (ticket && !isCurrentPdfLayoutPreview(ticket)) {
+      for (const canvas of shown) { canvas.width = 1; canvas.height = 1; }
+      return;
+    }
     previewCanvases = shown;
     displayPreview(shown, true);
     document.getElementById('previewPages').textContent = `앞 ${shown.length}개 출력면`;
@@ -300,6 +313,9 @@
     if (!coordinator) return;
 
     window.__pdfEditorFastPreviewGuardInstalledV8 = true;
+    // The viewport renderer is the final preview delegate, regardless of
+    // whether this legacy upload helper or the viewport module loads first.
+    if (window.PdfViewportLazyPreview?.coordinatorInstalled) return;
     const originalTriggerPreview = coordinator.getOriginal();
     coordinator.setDelegate(async (context, args, manual) => {
       if (window.__pdfEditorFastMode && !manual) {

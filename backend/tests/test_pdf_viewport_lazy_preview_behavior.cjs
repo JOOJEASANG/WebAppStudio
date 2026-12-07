@@ -357,6 +357,23 @@ assert.equal(api.isLightweightPage({ pdfPage: { __lightweightPdfPage: true } }),
   assert.equal(previewNodes[0].dataset.outputIndex, '0');
   assert.equal(context.previewCanvases.length, 1);
 
+  // A layout revision superseded while the source is being hydrated cannot
+  // publish an obsolete canvas, even if no navigation request is queued.
+  const previousCanvas = context.previewCanvases[0];
+  let revision = 0;
+  context.beginPdfLayoutPreview = () => ++revision;
+  context.isCurrentPdfLayoutPreview = ticket => ticket === revision;
+  const originalRender = context.PdfImportTransactionSafety.safeRenderPdfPage;
+  context.PdfImportTransactionSafety.safeRenderPdfPage = async (...args) => {
+    const canvas = await originalRender(...args);
+    revision++;
+    return canvas;
+  };
+  assert.equal(await api.renderLazyWindow(0), false);
+  assert.equal(context.previewCanvases[0], previousCanvas, 'obsolete render replaced latest preview');
+  context.PdfImportTransactionSafety.safeRenderPdfPage = originalRender;
+  assert.equal(await api.renderLazyWindow(0), true);
+
   assert.equal(typeof documentListeners.change, 'function');
   assert.equal(typeof documentListeners.click, 'function');
   assert.equal(typeof documentListeners.keydown, 'function');

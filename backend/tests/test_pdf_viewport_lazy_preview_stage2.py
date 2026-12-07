@@ -115,3 +115,28 @@ def test_pdf_lazy_preview_behavior_executes():
     )
     assert result.returncode == 0, result.stderr or result.stdout
     assert "pdf-viewport-lazy-preview behavior passed" in result.stdout
+
+
+def test_nup_changes_invalidate_old_preview_publication_and_initial_defaults_are_one_shot():
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2]
+    html = (root / "pdf-editor/index.html").read_text(encoding="utf-8")
+    lazy = (root / "js/pdf-editor/viewport-lazy-preview.js").read_text(encoding="utf-8")
+    upload = (root / "js/pdf-editor/upload-fix.js").read_text(encoding="utf-8")
+    boundary = (root / "js/pdf-editor/app-boundary.js").read_text(encoding="utf-8")
+    assert "const ticket = beginPdfLayoutPreview()" in html
+    assert "if (!isCurrentPdfLayoutPreview(ticket))" in html
+    assert "previewCanvases = rendered" in html
+    assert "if (parsedPages.length) schedulePreview(0)" in html
+    assert "queuedOutputIndex !== null || !isCurrent()" in lazy
+    assert "if (coordinatorInstalled) return true;" in lazy
+    assert "if (window.PdfViewportLazyPreview?.coordinatorInstalled) return;" in upload
+    assert "if(!defaultsApplied&&button&&check)" in boundary
+    assert "!window.__pdfLayoutUserNupSelected&&!hasPages" in boundary
+
+
+def test_full_preview_latest_nup_selection_behavior():
+    result = subprocess.run(["node", "backend/tests/pdf_nup_preview_latest_selection_behavior.cjs"],
+                            cwd=ROOT, text=True, capture_output=True, check=False)
+    assert result.returncode == 0, result.stderr or result.stdout
+    assert "latest N-up preview behavior passed" in result.stdout

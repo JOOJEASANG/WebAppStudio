@@ -40,7 +40,7 @@ def test_main_handlers_keep_existing_behavior_and_browser_regression_is_required
     final = read("js/pdf-editor-final-check.js")
     runner = read("scripts/run_pdf_program_shell_smoke.sh")
     browser = read("tests/browser/pdf-compact-output-controls-smoke.html")
-    for marker in ("$('previewBtn').addEventListener('click', triggerPreview)",
+    for marker in ("$('previewBtn').addEventListener('click', () => triggerPreview())",
                    "$('downloadBtn').addEventListener('click'",
                    "$('resetBtn').addEventListener('click'"):
         assert marker in html

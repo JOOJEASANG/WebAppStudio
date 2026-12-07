@@ -502,7 +502,10 @@
     const rawInnerShift = Number($('bookletInnerShiftMm')?.value || 0);
     settings.booklet_inner_shift_mm = settings.booklet_spine_align && Number.isFinite(rawInnerShift)
       ? Math.max(0, Math.min(20, rawInnerShift)) : 0;
-    settings.booklet_bleed_inner_mm = settings.booklet_spine_align && $('bookletBleedEnabled')?.checked ? 3 : 0;
+    settings.booklet_bleed_inner_mm = settings.booklet_spine_align && $('bookletBleedEnabled')?.checked
+      ? (typeof getBookletBleedMm==='function' ? getBookletBleedMm() : 3) : 0;
+    settings.booklet_source_size = settings.booklet_spine_align && !!($('bookletSourceSize')?.checked || settings.booklet_bleed_inner_mm);
+    if(settings.booklet_source_size){settings.placement_width_mm=null;settings.placement_height_mm=null;settings.booklet_inner_shift_mm=0;}
     settings.facing_pages = facingEnabled();
     settings.page_numbers = settings.page_numbers || {};
     settings.page_numbers.auto_reserve_space = pageNumberAutoReserveEnabled();
@@ -521,7 +524,7 @@
         // When the preset promises a true 213×303mm leaf on a 305mm sheet,
         // old manual per-page insets must not silently reduce its height.
         // Preserve original session overrides; bypass them ONLY for export.
-        const inset = settings.booklet_bleed_inner_mm
+        const inset = settings.booklet_source_size || settings.booklet_bleed_inner_mm
           ? {} // null means inherit the current global margin, never override to 0
           : pageCellMarginOverrides(expandedSources[index]);
         return { ...entry,
@@ -586,6 +589,7 @@
         // apply inside EACH half/quarter rather than only at paper edges.
         let layoutGap = gp;
         if (repeated) layoutGap = 0;
+        if (spine) layoutGap = 0;
         const cutWidth = pw / cols;
         const cutHeight = ph / rows;
         let usableWidth = repeated
@@ -605,6 +609,7 @@
             bottom: FALLBACK_MARGIN_MM,
           };
           layoutGap = FALLBACK_GAP_MM;
+          if (spine) layoutGap = 0;
           usableWidth = pw - margins.left - margins.right - layoutGap * (cols - 1);
           usableHeight = ph - margins.top - margins.bottom - layoutGap * (rows - 1);
         }
@@ -641,6 +646,7 @@
           const cutX = column * cutWidth;
           const cutY = row * cutHeight;
           const foldCell = spine ? window.PdfBookletSpineGeometry?.cell(column, pw, margins) : null;
+          if (spine && !foldCell) throw new Error('소책자 중앙 밀착 좌표를 계산하지 못했습니다.');
           const slotW = foldCell ? foldCell.width : cellW;
           const cellX = (foldCell ? foldCell.x
             : margins.left + (repeated ? cutX : column * (cellW + layoutGap))) * mm2px;
@@ -651,7 +657,7 @@
           // side by the DIFFERENCE between this page's final margin and the
           // existing sheet margin: 10mm global + 0mm override => 0mm final.
           const baseMargins = foldCell?.baseMargins || margins;
-          const finalMargins = $('bookletBleedEnabled')?.checked && spine
+          const finalMargins = spine && ($('bookletSourceSize')?.checked || $('bookletBleedEnabled')?.checked)
             ? {...baseMargins}
             : pageCellMargins(sourcePage, baseMargins);
           // A booklet has no gutter: the fold-facing edge of either page
@@ -674,7 +680,7 @@
           const innerY = cellY + deltaTop * mm2px;
           const innerWidthPx = innerW * mm2px;
           const innerHeightPx = innerH * mm2px;
-          const rawShift = Number($('bookletInnerShiftMm')?.value || 0);
+          const rawShift = spine && ($('bookletSourceSize')?.checked || $('bookletBleedEnabled')?.checked) ? 0 : Number($('bookletInnerShiftMm')?.value || 0);
           const insideShiftPx = foldCell && Number.isFinite(rawShift)
             ? Math.max(0, Math.min(20, rawShift)) * mm2px * (column === 0 ? 1 : -1) : 0;
           // The source PDF may contain a white strip INSIDE its own page.
@@ -690,7 +696,7 @@
             innerX + insideShiftPx, innerY,
             innerWidthPx, innerHeightPx, mm2px,
             foldCell?.align || 'center',
-            foldCell?(column===0?'left':'right'):null, insideShiftPx);
+            foldCell?(column===0?'left':'right'):null, insideShiftPx, sourcePage);
           context.restore();
           if (repeated) {
             const overlay = document.createElement('canvas');

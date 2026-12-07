@@ -587,6 +587,7 @@ def _render_source_page(
     fold_inner_shift_pt: float = 0.0,
     booklet_bleed_inner_mm: float = 0.0,
     booklet_fold_side: str | None = None,
+    booklet_source_size: bool = False,
 ) -> None:
     src_doc = src_docs[page_info.file_index]
     src_page = src_doc[page_info.page_index]
@@ -603,6 +604,42 @@ def _render_source_page(
     render_page_index = 0 if erased_doc is not None else page_info.page_index
     try:
         clip_rect = _page_clip_rect(src_page.rect, page_info)
+        if booklet_source_size:
+            # Physical page geometry after any split/crop; the browser rotates
+            # clockwise, whereas PyMuPDF's positive rotate is counterclockwise.
+            clockwise = (float(getattr(page_info, "rotation", 0) or 0)
+                         + float(getattr(page_info, "fine_rotation_deg", 0) or 0)) % 360
+            if clockwise not in (0, 90, 180, 270):
+                raise ValueError("원본 크기 중철은 90도 단위 회전을 지원합니다.")
+            crop = booklet_bleed_inner_mm * pdf_ops.MM_TO_PT
+            if booklet_fold_side not in ("left", "right"):
+                raise ValueError("중철 배치 방향을 확인하세요.")
+            if crop:
+                # The right edge of a clockwise-rotated page comes from
+                # source right, top, left, bottom respectively.
+                edge = {0:"right",90:"top",180:"left",270:"bottom"}[clockwise]
+                if booklet_fold_side == "right":
+                    edge = {"right":"left","left":"right","top":"bottom","bottom":"top"}[edge]
+                if edge=="right": clip_rect.x1-=crop
+                elif edge=="left": clip_rect.x0+=crop
+                elif edge=="top": clip_rect.y0+=crop
+                else: clip_rect.y1-=crop
+            if clip_rect.is_empty or clip_rect.width <= 0 or clip_rect.height <= 0:
+                raise ValueError(f"잘라낼 {booklet_bleed_inner_mm:g}mm보다 원본 페이지가 작습니다.")
+            rotation = -clockwise
+            w,h = (clip_rect.height,clip_rect.width) if clockwise in (90,270) else (clip_rect.width,clip_rect.height)
+            if w>cell_rect.width+0.15 or h>cell_rect.height+0.15:
+                raise ValueError(f"원본 크기 중철: {w/pdf_ops.MM_TO_PT:.2f}×{h/pdf_ops.MM_TO_PT:.2f}mm가 배치 칸에 들어가지 않습니다. 용지 크기 또는 여백을 조정하세요.")
+            x=cell_rect.x1-w if booklet_fold_side=="left" else cell_rect.x0
+            y=cell_rect.y0+(cell_rect.height-h)/2
+            target=fitz.Rect(x,y,x+w,y+h)
+            _show_source_page(out_page,target,render_doc,render_page_index,rotation,clip_rect)
+            if add_border:
+                shape=out_page.new_shape()
+                shape.draw_rect(target)
+                shape.finish(color=(0.6,0.6,0.6),width=0.5)
+                shape.commit()
+            return
         if booklet_bleed_inner_mm:
             # Work from the *imposed* side, never source page parity: back
             # sheets change their ordering. Remove the 3mm bleed facing the
@@ -906,16 +943,17 @@ def build_pdf_document(
                             0.0 if align == "right" else content_margins[1],
                             content_margins[2], content_margins[3],
                         )
-                    content_rect = _page_content_inset_rect(
+                    content_rect = (cell_rect if spine and getattr(request,"booklet_source_size",False)
+                                    else _page_content_inset_rect(
                         cell_rect,
                         page_info,
                         inherited,
                         fold_inner_edge=("right" if align == "right" else "left") if spine else None,
-                    )
+                    ))
                     inner_shift = float(getattr(request, "booklet_inner_shift_mm", 0.0) or 0.0)
                     fold_inner_shift_pt = (
                         inner_shift * pdf_ops.MM_TO_PT * (1 if align == "right" else -1)
-                        if spine else 0.0
+                        if spine and not getattr(request, "booklet_bleed_inner_mm", 0.0) else 0.0
                     )
                     _render_source_page(
                         out_page,
@@ -930,6 +968,7 @@ def build_pdf_document(
                         fold_inner_shift_pt=fold_inner_shift_pt,
                         booklet_bleed_inner_mm=float(getattr(request, "booklet_bleed_inner_mm", 0.0) or 0.0) if spine else 0.0,
                         booklet_fold_side=("left" if align == "right" else "right") if spine else None,
+                        booklet_source_size=spine and bool(getattr(request,"booklet_source_size",False)),
                     )
 
             if bool(getattr(request, "repeat_cell_overlays", False)) and not booklet_enabled:

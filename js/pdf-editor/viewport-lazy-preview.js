@@ -420,6 +420,8 @@
   }
 
   async function renderLazyWindow(outputIndex = currentOutputIndex) {
+    const ticket = typeof beginPdfLayoutPreview === 'function' ? beginPdfLayoutPreview() : null;
+    const isCurrent = () => !ticket || isCurrentPdfLayoutPreview(ticket);
     const descriptors = buildOutputDescriptors();
     lastDescriptors = descriptors;
     if (!descriptors.length) {
@@ -476,11 +478,11 @@
         // Yield only between small batches; yielding after every single output
         // face caused a visibly staggered, stop-start drawing experience.
         if (index > 0 && index % 3 === 2 && index < visibleDescriptors.length - 1) await nextPaint();
-        if (queuedOutputIndex !== null) return false;
+        if (queuedOutputIndex !== null || !isCurrent()) return false;
       }
       // A newer navigation request supersedes this window. Keep the previous
       // preview visible until the latest requested range is ready.
-      if (queuedOutputIndex !== null) return false;
+      if (queuedOutputIndex !== null || !isCurrent()) return false;
       previewCanvases = canvases;
       displayPreview(canvases, true);
       // A windowed preview is complete for the CURRENT source page set even
@@ -510,7 +512,7 @@
       }
       return true;
     } finally {
-      if (byId('previewBtn')) byId('previewBtn').disabled = false;
+      if (isCurrent() && byId('previewBtn')) byId('previewBtn').disabled = false;
       releaseTemporarySources(temporary);
       // Release canceled / failed windows, but never clear the displayed window.
       if (previewCanvases !== canvases) releaseOldPreviewCanvases(canvases, previewCanvases || []);
@@ -608,6 +610,7 @@
     const coordinator = window.__pdfEditorPreviewCoordinatorV8
       || (typeof ensure === 'function' ? ensure(0) : null);
     if (!coordinator?.setDelegate || !coordinator?.getOriginal) return false;
+    if (coordinatorInstalled) return true;
     const original = coordinator.getOriginal();
     coordinator.setDelegate(async (context, args) => {
       const descriptors = buildOutputDescriptors();

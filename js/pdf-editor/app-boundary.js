@@ -21,6 +21,7 @@
   const showDocumentEdit=profile?.showDocumentEdit??false;
   let layoutObserver=null;
   let layoutCleanupFrame=0;
+  let defaultsApplied=false;
 
   function installStyles(){
     if(byId('pdfAppBoundaryStylesV1'))return;
@@ -154,18 +155,25 @@
     if(app==='layout')document.querySelector('aside>.sub')?.remove();else text('aside>.sub',subtitle);
     const nupTitle=document.querySelector('[data-sec="nup"] .sec-title');if(nupTitle)nupTitle.textContent=sectionTitle;
     const bookletRow=byId('bookletRow');if(bookletRow)bookletRow.hidden=!showBooklet;
-    const nup=document.querySelector(`.nup-btn[data-nup="${defaultNup}"]`);
-    if(nup&&!nup.classList.contains('active'))nup.click();
+    const button=document.querySelector(`.nup-btn[data-nup="${defaultNup}"]`);
+    const check=byId('bookletCheck');
+    // Boot retries and later layout cleanup must never reset live user state.
+    if(!defaultsApplied&&button&&check){
+      defaultsApplied=true;
+      let hasPages=false;
+      try{hasPages=Array.isArray(parsedPages)&&parsedPages.length>0;}catch(_){}
+      if(!window.__pdfLayoutUserNupSelected&&!hasPages){
+        if(!button.classList.contains('active'))button.click();
+        if(check.checked!==bookletEnabled){
+          check.checked=bookletEnabled;check.dispatchEvent(new Event('change',{bubbles:true}));
+        }
+      }
+    }
     if(app==='layout'){
-      const check=byId('bookletCheck');
-      if(check&&check.checked){check.checked=false;check.dispatchEvent(new Event('change',{bubbles:true}));}
       scheduleLayoutCleanup();
       installLayoutObserver();
-      return true;
     }
-    const check=byId('bookletCheck');
-    if(check&&check.checked!==bookletEnabled){check.checked=bookletEnabled;check.dispatchEvent(new Event('change',{bubbles:true}));}
-    return Boolean(check);
+    return defaultsApplied;
   }
   function boot(){
     let attempts=0;

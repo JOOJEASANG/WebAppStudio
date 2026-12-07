@@ -140,10 +140,6 @@ def test_browser_preview_and_export_share_the_same_imposed_side_crop():
     engine=(root/"backend/services/pdf_engine.py").read_text(encoding="utf-8")
     assert 'id="bookletA4BleedPresetBtn"' in html
     assert 'id="bookletBleedEnabled"' in html
-    assert "'customW').value='305'" in html
-    assert "'customH').value='457'" in html
-    assert "'actualWidthMm').value='213'" in html
-    assert "'actualHeightMm').value='303'" in html
     assert "ctx.drawImage(src,cropX,0,src.width-bleedPx,src.height,dx,dy,dw,dh)" in html
     assert "bookletSide==='right'?bleedPx:0" in html
     assert "booklet_bleed_inner_mm: getBookletBleedMm()" in html
@@ -152,3 +148,91 @@ def test_browser_preview_and_export_share_the_same_imposed_side_crop():
     assert "? {} // null means inherit the current global margin" in layout
     assert "inner_edge_is_right = (booklet_fold_side == \"left\")" in engine
     assert "clip_rect.x0 += crop" in engine
+
+
+def test_no_crop_preserves_original_216mm_and_center_contact():
+    src=source_document()
+    job=request()
+    job.booklet_bleed_inner_mm=0
+    job.placement_width_mm=216
+    out=build_pdf_document([src],job)
+    try:
+        assert out.page_count==4
+        for face in out:
+            for x in (228,229):
+                red,green,blue=pixel_at_mm(face,x,152.5)
+                assert green>180 and red<100 and blue<100
+            for x in (12,445):
+                assert min(pixel_at_mm(face,x,152.5))>235
+            for x in (13,444):
+                assert min(pixel_at_mm(face,x,152.5))<100
+    finally:
+        out.close()
+        src.close()
+
+
+def test_a4_preset_buttons_switch_crop_and_width_together():
+    from pathlib import Path
+    html=(Path(__file__).resolve().parents[2]/"pdf-editor/index.html").read_text(encoding="utf-8")
+    assert 'id="bookletA4OriginalPresetBtn"' in html
+    assert "applyA4BookletBleedPreset(true)" in html
+    assert "applyA4BookletBleedPreset(false)" in html
+    assert "booklet_source_size: bookletSourceSizeEnabled()" in html
+    assert "const bleedPx=src.width*crop/size.widthMm" in html
+    assert "bookletPageSizeMm(sourcePage)" in html
+
+
+def test_actual_browser_draw_uses_opposite_crop_edges_and_exact_fold():
+    import subprocess
+    from pathlib import Path
+    root=Path(__file__).resolve().parents[2]
+    result=subprocess.run(["node","backend/tests/pdf_booklet_fold_crop_behavior.cjs"],cwd=root,
+                          text=True,capture_output=True,check=False)
+    assert result.returncode==0,result.stderr or result.stdout
+
+
+@pytest.mark.parametrize("crop",[0,1.5,3,5,20])
+@pytest.mark.parametrize("sizes", [[(210,297)]*4,[(182,257),(148,210),(190,250),(176,248)],[(216,303)]*4])
+def test_universal_source_size_mixed_pages_and_exact_center(crop,sizes):
+    src=fitz.open()
+    m=MM_TO_PT
+    for i,(w,h) in enumerate(sizes):
+        page=src.new_page(width=w*m,height=h*m)
+        page.draw_rect(page.rect,fill=(1,0,0) if i in (1,3) else (0,0,1),color=None)
+    job=PdfProcessRequest(pages=[PageInfo(file_index=0,page_index=i) for i in range(4)],
+        paper=PaperSize(width_mm=457,height_mm=305),nup_default=NupValue.two,
+        booklet=True,booklet_spine_align=True,booklet_source_size=True,
+        booklet_bleed_inner_mm=crop,margin_h_mm=0,margin_v_mm=0,add_border=False)
+    out=build_pdf_document([src],job)
+    try:
+        assert out.page_count==2
+        for face,pair in zip(out,[(3,0),(1,2)]):
+            # Test physical painted boundaries rather than the number of
+            # stroke paths: MuPDF may merge coincident rect edges.
+            lw,lh=sizes[pair[0]];rw,rh=sizes[pair[1]]
+            lx=228.5-(lw-crop);rx=228.5+(rw-crop)
+            for x in (lx-1,rx+1):
+                assert min(pixel_at_mm(face,x,152.5))>235
+            assert pixel_at_mm(face,lx+1,152.5)[0]>180
+            assert pixel_at_mm(face,lx+1,152.5)[2]<100
+            assert pixel_at_mm(face,rx-1,152.5)[2]>180
+            assert pixel_at_mm(face,rx-1,152.5)[0]<100
+            assert pixel_at_mm(face,228,152.5)[0]>180
+            assert pixel_at_mm(face,228,152.5)[2]<100
+            assert pixel_at_mm(face,229,152.5)[2]>180
+            assert pixel_at_mm(face,229,152.5)[0]<100
+            for x,h,color_idx in ((228.5-(lw-crop)/2,lh,0),(228.5+(rw-crop)/2,rh,2)):
+                top=(305-h)/2
+                if top>1: assert min(pixel_at_mm(face,x,top-0.7))>235
+                assert pixel_at_mm(face,x,top+1)[color_idx]>180
+    finally:
+        out.close();src.close()
+
+
+def test_user_crop_input_rejects_invalid_bounds():
+    payload=request().model_dump()
+    payload.update(booklet_source_size=True,placement_width_mm=None,placement_height_mm=None)
+    for amount in (-0.1,20.1):
+        payload["booklet_bleed_inner_mm"]=amount
+        with pytest.raises(ValueError):
+            PdfProcessRequest.model_validate(payload)
