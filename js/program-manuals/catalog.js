@@ -9,6 +9,7 @@
     'ai-design-maker',
     'smart-print-layout',
     'pdf-editor',
+    'pdf-booklet',
     'pdf-editor-advanced',
     'pdf-suite',
   ];

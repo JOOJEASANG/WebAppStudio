@@ -8,8 +8,9 @@
   const PROGRAMS=[
     {id:'ai-design-maker',cat:'design',name:'인쇄 디자인 보완',icon:'▧',accent:'#0f766e',bg:'linear-gradient(135deg,#12396d,#0f766e 62%,#35a7a1)',catLabel:'디자인 보완 · 도련·배경 확장',desc:'다른 사람이 제작한 PDF·이미지를 업로드해 사방 도련과 배경을 확장합니다. 책자 표지부터 초대장·안내장·리플렛까지 원본을 유지하고 인쇄용 PDF를 만드세요.',url:'ai-design-maker/',tags:['파일 업로드','3mm 도련','배경 확장','전후 비교','PDF 저장']},
     {id:'smart-print-layout',cat:'edit',name:'스마트 인쇄배치',icon:'▦',accent:'#0f766e',bg:'linear-gradient(135deg,#115e59,#14b8a6)',catLabel:'문서 편집 · 스마트 인쇄배치',desc:'명함·쿠폰·소형 인쇄물처럼 같은 작업물을 한 장의 용지에 여러 개 놓을 때 실제 크기와 수량을 기준으로 자동배치합니다.',url:'smart-print-layout/',tags:['한 장에 여러 개','자동배치','앞면·뒷면','종이 절약']},
-    {id:'pdf-editor',cat:'edit',name:'PDF배치',icon:'🖨️',accent:'#059669',bg:'linear-gradient(135deg,#065f46,#059669)',catLabel:'문서 편집 · 페이지 구성',desc:'여러 PDF 페이지의 순서를 정리하고 N-up·소책자·간지·여백·실제 출력크기를 설정해 출력용 PDF를 만듭니다.',url:'pdf-editor/',tags:['페이지 정리','N-up','소책자','실제 출력크기']},
-    {id:'pdf-editor-advanced',cat:'edit',name:'PDF편집',icon:'✂️',accent:'#7c3aed',bg:'linear-gradient(135deg,#5b21b6,#7c3aed)',catLabel:'문서 편집 · 정밀 보정',desc:'PDF 페이지 자체를 이동·크기조절·잘라내기·회전해서 위치와 영역을 정밀하게 수정할 때 사용합니다.',url:'pdf-editor-advanced',tags:['페이지 직접 편집','자르기','크기·위치','정밀 회전']},
+    {id:'pdf-editor',cat:'edit',name:'PDF N-UP 배치',icon:'🖨️',accent:'#059669',bg:'linear-gradient(135deg,#065f46,#059669)',catLabel:'문서 편집 · 페이지 구성',desc:'여러 PDF 페이지의 순서를 정리하고 N-up·반복배치·간지·여백·실제 출력크기를 설정합니다.',url:'pdf-editor/?app=layout',tags:['페이지 정리','N-up','반복배치','실제 출력크기']},
+    {id:'pdf-booklet',cat:'edit',name:'PDF 소책자·중철 배치',icon:'▥',accent:'#0f766e',bg:'linear-gradient(135deg,#115e59,#0d9488)',catLabel:'문서 편집 · 중철제본',desc:'중철 순서, 좌우 2쪽, 중앙 밀착 0mm, 안쪽 잘라내기 및 원본 크기 100% 전용 배치.',url:'pdf-editor/?app=booklet',tags:['소책자','중철','중앙 밀착','안쪽 잘라내기']},
+  {id:'pdf-editor-advanced',cat:'edit',name:'PDF편집',icon:'✂️',accent:'#7c3aed',bg:'linear-gradient(135deg,#5b21b6,#7c3aed)',catLabel:'문서 편집 · 정밀 보정',desc:'PDF 페이지 자체를 이동·크기조절·잘라내기·회전해서 위치와 영역을 정밀하게 수정할 때 사용합니다.',url:'pdf-editor-advanced',tags:['페이지 직접 편집','자르기','크기·위치','정밀 회전']},
     {id:'pdf-suite',cat:'utility',name:'PDF 유틸리티',icon:'🧰',accent:'#d97706',bg:'linear-gradient(135deg,#92400e,#d97706)',catLabel:'PDF 유틸리티 · 빠른 작업',desc:'PDF를 편집 화면에 올리지 않고 합치기·나누기·압축·변환·검사처럼 자주 쓰는 간단한 작업을 빠르게 처리합니다.',url:'pdf-suite/',tags:['합치기','나누기','압축','변환','검사']}
   ];
   function normalizePrograms(){
