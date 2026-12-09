@@ -123,7 +123,7 @@
     pending.push(loadUploadOrderUi());
     document.documentElement.dataset.pdfEditorProfile=advanced?'advanced':'lightweight';
     return Promise.all(pending)
-      .then(()=>advanced?loadAdvancedRuntime():loadNupRepeat())
+      .then(()=>advanced?loadAdvancedRuntime():(document.documentElement.dataset.pdfDedicatedApp==='booklet'?true:loadNupRepeat()))
       .then(()=>{
         document.documentElement.dataset.pdfCoreRuntime='1';
         return true;

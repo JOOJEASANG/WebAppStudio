@@ -504,7 +504,11 @@
       ? Math.max(0, Math.min(20, rawInnerShift)) : 0;
     settings.booklet_bleed_inner_mm = settings.booklet_spine_align && $('bookletBleedEnabled')?.checked
       ? (typeof getBookletBleedMm==='function' ? getBookletBleedMm() : 3) : 0;
-    settings.booklet_source_size = settings.booklet_spine_align && !!($('bookletSourceSize')?.checked || settings.booklet_bleed_inner_mm);
+    settings.booklet_source_size = settings.booklet_spine_align && !!($('bookletSourceSize')?.checked || settings.booklet_bleed_inner_mm || (typeof pdfDedicatedBooklet==='function' && pdfDedicatedBooklet()));
+    if(typeof pdfDedicatedBooklet==='function' && pdfDedicatedBooklet()){
+      settings.booklet=true;settings.nup_default=2;settings.booklet_spine_align=true;
+      settings.booklet_source_size=true;settings.gap_mm=0;settings.repeat_cell_overlays=false;
+    }
     if(settings.booklet_source_size){settings.placement_width_mm=null;settings.placement_height_mm=null;settings.booklet_inner_shift_mm=0;}
     settings.facing_pages = facingEnabled();
     settings.page_numbers = settings.page_numbers || {};
@@ -579,6 +583,8 @@
         repeated = false,
         totalOutputPages = 1,
       ) {
+        if(typeof pdfDedicatedBooklet==='function' && pdfDedicatedBooklet())
+          return buildDedicatedBookletFace(groupPages,pageIdx,mm2px,useHi,outputPageIndex);
         const { pw, ph, gp } = patchedGetSettings();
         const resolvedOutputIndex = Number.isInteger(outputPageIndex) ? outputPageIndex : pageIdx;
         const numberSpaceRequested = pageNumberAutoReserveEnabled()
