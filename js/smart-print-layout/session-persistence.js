@@ -6,8 +6,8 @@
   const SESSION_FORMAT = 'program-studio-smart-print-layout-session';
   const MAX_SESSIONS = 10;
   const MAX_FILES = 30;
-  const MAX_FILE_BYTES = 20 * 1024 * 1024;
-  const MAX_TOTAL_BYTES = 300 * 1024 * 1024;
+  const MAX_FILE_BYTES = 500 * 1024 * 1024;
+  const MAX_TOTAL_BYTES = 800 * 1024 * 1024;
   let operationBusy = false;
   let loadedSession = null;
 
@@ -109,9 +109,9 @@
     if (!window.auth?.currentUser) throw new Error('로그인이 필요합니다.');
     if (!files.length) throw new Error('저장할 PDF가 없습니다.');
     if (files.length > MAX_FILES) throw new Error(`원본 PDF는 최대 ${MAX_FILES}개까지 저장할 수 있습니다.`);
-    if (files.some(file => Number(file?.size || 0) <= 0 || Number(file?.size || 0) > MAX_FILE_BYTES)) throw new Error('PDF 한 파일은 20MB 이하만 저장할 수 있습니다.');
+    if (files.some(file => Number(file?.size || 0) <= 0 || Number(file?.size || 0) > MAX_FILE_BYTES)) throw new Error('PDF 한 파일은 500MB 이하만 저장할 수 있습니다.');
     const totalBytes = files.reduce((sum, file) => sum + Number(file?.size || 0), 0);
-    if (totalBytes > MAX_TOTAL_BYTES) throw new Error('원본 PDF 전체 합계는 최대 300MB까지 저장할 수 있습니다.');
+    if (totalBytes > MAX_TOTAL_BYTES) throw new Error('원본 PDF 전체 합계는 최대 800MB까지 저장할 수 있습니다.');
     const serialized = JSON.stringify(state);
     if (serialized.length > 850000) throw new Error('편집 설정이 너무 커서 저장할 수 없습니다.');
     return { totalBytes, serialized };
