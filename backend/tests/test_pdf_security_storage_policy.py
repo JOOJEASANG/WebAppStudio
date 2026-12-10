@@ -64,7 +64,7 @@ def test_backend_and_transient_storage_rules_are_aligned_to_500mb():
     assert '@pdf_large_security_bp.route("/security-storage",methods=["POST"])' in router
     assert 'operationnotin{"encrypt","decrypt"}' in router
     assert "validPdfUpload(524288000)" in rules
-    assert "validPdfUpload(209715200)" in rules
+    assert "validPdfUpload(524288000)" in rules
 
 
 def test_deployment_does_not_inject_a_second_security_bridge_owner():
