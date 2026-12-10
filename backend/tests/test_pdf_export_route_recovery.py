@@ -40,3 +40,35 @@ def test_pdf_export_clients_can_recover_stale_sources():
     assert "forceFresh ? null" in advanced
     assert "/api/pdf/stage-upload" in advanced
     assert "!paths.includes(cached.path)" in advanced
+
+
+def test_advanced_stage_failure_falls_back_to_direct_upload():
+    import subprocess
+    script = r"""
+import assert from 'node:assert/strict';
+import {webcrypto} from 'node:crypto';
+import {processAdvancedPdf} from './js/pdf-editor-advanced/api.js';
+globalThis.crypto = webcrypto;
+globalThis.window = {};
+globalThis.auth = {currentUser:{uid:'test-user',getIdToken:async()=> 'test-token'}};
+globalThis.firebase = {app:()=>({options:{projectId:'test'}}),storage:()=>({ref:()=>({
+  put:()=>({on:(_event,_progress,fail)=>fail({code:'storage/unauthorized'})}),
+  delete:async()=>{}
+})})};
+const calls=[];
+globalThis.fetch=async (url,opts)=>{
+  calls.push(String(url));
+  if (url.endsWith('/stage-upload')) return new Response(JSON.stringify({detail:'stage unavailable'}),{status:503,headers:{'content-type':'application/json'}});
+  assert.ok(url.endsWith('/advanced/process'));
+  assert.equal(opts.method,'POST');
+  return new Response('%PDF-1.4',{headers:{'content-type':'application/pdf'}});
+};
+const file=new Blob(['%PDF-1.4'],{type:'application/pdf'});
+const output=await processAdvancedPdf([file],{});
+assert.equal(await output.text(),'%PDF-1.4');
+assert.equal(calls.length,2);
+assert.ok(calls[0].endsWith('/stage-upload'));
+assert.ok(calls[1].endsWith('/advanced/process'));
+"""
+    result = subprocess.run(["node", "--input-type=module", "-e", script], cwd=ROOT, capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stdout + result.stderr
