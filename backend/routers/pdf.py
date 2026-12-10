@@ -134,6 +134,10 @@ _SESSION_MAX_FILE_BYTES = 500 * 1024 * 1024
 @pdf_bp.route("/session-source", methods=["GET"])
 @require_auth
 def download_session_source(uid):
+    collection = request.args.get("collection", "pdf_sessions")
+    if collection not in ("pdf_sessions", "pdf_advanced_sessions", "pdf_smart_layout_sessions", "print_checker_sessions"):
+        return _error_response("저장 세션 종류가 올바르지 않습니다.", 400, "SESSION_INVALID_COLLECTION")
+    max_bytes = 200 * 1024 * 1024 if collection == "print_checker_sessions" else _SESSION_MAX_FILE_BYTES
     document_id = (request.args.get("session") or "").strip()
     index_raw = (request.args.get("index") or "").strip()
     offset_raw = (request.args.get("offset") or "").strip()
@@ -147,13 +151,13 @@ def download_session_source(uid):
     if not offset_raw.isascii() or not offset_raw.isdecimal() or len(offset_raw) > 10:
         return _error_response("다운로드 위치가 올바르지 않습니다.", 400, "SESSION_INVALID_OFFSET")
     offset = int(offset_raw)
-    if offset > _SESSION_MAX_FILE_BYTES:
+    if offset > max_bytes:
         return _error_response("다운로드 위치가 범위를 넘었습니다.", 416, "SESSION_INVALID_OFFSET")
 
     try:
         snapshot = (
             fa_firestore.client().collection("users").document(uid)
-            .collection("pdf_sessions").document(document_id).get()
+            .collection(collection).document(document_id).get()
         )
     except Exception:
         logger.exception("Saved PDF session metadata lookup failed")
@@ -168,8 +172,19 @@ def download_session_source(uid):
     if not isinstance(paths, list) or index >= len(paths):
         return _error_response("저장된 원본 PDF를 찾지 못했습니다.", 404, "SESSION_FILE_NOT_FOUND")
     expected_path = paths[index]
-    if not _is_saved_source_path(uid, expected_path):
-        return _error_response("저장된 PDF의 경로를 확인할 수 없습니다.", 403, "SESSION_SOURCE_FORBIDDEN")
+    if collection == "print_checker_sessions":
+        valid_path = index == 0 and isinstance(expected_path, str) and re.fullmatch(
+            r"print_checker_sessions/" + re.escape(uid) + r"/[A-Za-z0-9_-]{8,40}/source[.](pdf|png|jpg|webp)",
+            expected_path,
+        ) is not None
+    else:
+        valid_path = _is_saved_source_path(uid, expected_path)
+    if not valid_path:
+        return _error_response("저장된 원본의 경로를 확인할 수 없습니다.", 403, "SESSION_SOURCE_FORBIDDEN")
+    # New clients pin the recorded path so concurrent overwrites cannot mix chunks.
+    pinned_path = request.args.get("source_path")
+    if pinned_path is not None and pinned_path != expected_path:
+        return _error_response("저장본이 변경되었습니다. 다시 불러와 주세요.", 409, "SESSION_SOURCE_CHANGED")
 
     try:
         blob = _bucket().blob(expected_path)
@@ -177,7 +192,7 @@ def download_session_source(uid):
         total = int(blob.size or 0)
         if total < 1:
             return _error_response("저장된 PDF가 비어 있습니다.", 404, "SESSION_EMPTY_FILE")
-        if total > _SESSION_MAX_FILE_BYTES:
+        if total > max_bytes:
             return _error_response("저장된 PDF가 파일 한도를 초과합니다.", 413, "SESSION_FILE_TOO_LARGE")
         if offset >= total:
             return _error_response("다운로드 위치가 파일 끝을 넘었습니다.", 416, "SESSION_INVALID_OFFSET")

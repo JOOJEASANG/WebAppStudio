@@ -364,7 +364,7 @@ async function openLoadModal() {
   }
 }
 
-async function downloadSourceFiles(data) {
+async function downloadSourceFiles(data, docId) {
   const storage = storageApi();
   if (!storage) throw new Error('Firebase 저장소에 연결할 수 없습니다.');
   const paths = Array.isArray(data?.storagePaths) ? data.storagePaths : [];
@@ -378,10 +378,14 @@ async function downloadSourceFiles(data) {
       const response = await fetch(url, { mode: 'cors', cache: 'no-store' });
       if (!response.ok) throw new Error(`원본 다운로드 서버 응답 ${response.status}`);
       blob = await response.blob();
-      if (!blob.size || blob.size > MAX_FILE_BYTES || !(await blob.slice(0, 1024).text()).includes('%PDF-')) {
-        throw new Error('저장된 원본이 유효한 PDF가 아닙니다.');
-      }
     } catch (error) {
+      if (docId && typeof window.downloadOwnedSessionSource === 'function') {
+        try {
+          blob = await window.downloadOwnedSessionSource('pdf_advanced_sessions', docId, index, paths[index]);
+        } catch (fallbackError) {
+          throw new Error(`${index + 1}번째 원본 PDF 불러오기 실패: ${fallbackError.message}`);
+        }
+      } else {
       if (error?.code === 'storage/object-not-found') {
         throw new Error(`${index + 1}번째 원본 PDF를 저장소에서 찾을 수 없습니다. 원본을 직접 선택하여 편집을 복원해 주세요.`);
       }
@@ -392,6 +396,10 @@ async function downloadSourceFiles(data) {
         throw new Error(`${index + 1}번째 PDF 다운로드가 브라우저 네트워크/CORS 설정으로 차단됐습니다. 다시 시도하거나 원본을 직접 선택해 주세요.`);
       }
       throw new Error(`${index + 1}번째 원본 PDF 불러오기 실패: ${error?.message || String(error)}`);
+      }
+    }
+    if (!blob.size || blob.size > MAX_FILE_BYTES || !(await blob.slice(0, 1024).text()).includes('%PDF-')) {
+      throw new Error('저장된 원본이 유효한 PDF가 아닙니다.');
     }
     files.push(new File([blob], `session_${index + 1}.pdf`, { type: 'application/pdf' }));
   }
@@ -514,7 +522,7 @@ async function loadSession(data, docId = null, { localFiles = null, skipConfirm 
   const recovery = $('advancedSessionRecovery');
   if (recovery) recovery.hidden = true;
   try {
-    const files = localFiles || await downloadSourceFiles(data);
+    const files = localFiles || await downloadSourceFiles(data, docId);
     if (files.length !== Number(data.fileCount || files.length)) {
       throw new Error(`원본 PDF가 ${Number(data.fileCount || 0)}개 필요합니다. 저장 당시 파일을 순서대로 선택해 주세요.`);
     }

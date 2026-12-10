@@ -27,13 +27,61 @@ window.storage = storage;
 window.googleProvider = googleProvider;
 window.firebaseConfig = firebaseConfig;
 
+// Shared fallback for saved originals when Storage SDK or browser CORS fails.
+// The server checks account approval, document ownership and the recorded path.
+window.downloadOwnedSessionSource = async function(collection, docId, index, path, mime = 'application/pdf') {
+  const allowed = new Set(['pdf_sessions','pdf_advanced_sessions','pdf_smart_layout_sessions','print_checker_sessions']);
+  const user = auth?.currentUser;
+  if (!user || !allowed.has(collection) || !/^[A-Za-z0-9_-]{1,128}$/.test(String(docId || '')) ||
+      !Number.isInteger(index) || index < 0 || index > 49 || typeof path !== 'string') {
+    throw new Error('저장 원본 요청이 올바르지 않습니다.');
+  }
+  const maxBytes = (collection === 'print_checker_sessions' ? 200 : 500) * 1024 * 1024;
+  const token = await user.getIdToken(true);
+  const blocks = [];
+  let offset = 0, total = null;
+  const checkAccount = () => {
+    if (auth.currentUser?.uid !== user.uid) throw new Error('로그인 계정이 변경되었습니다.');
+  };
+  while (total === null || offset < total) {
+    checkAccount();
+    const params = new URLSearchParams({collection,session:docId,index:String(index),offset:String(offset),source_path:path});
+    const response = await fetch('/api/pdf/session-source?' + params.toString(), {
+      headers:{Authorization:'Bearer ' + token}, cache:'no-store', credentials:'same-origin'
+    });
+    checkAccount();
+    if (!response.ok) {
+      const body = await response.json().catch(() => null);
+      throw new Error(body?.detail || '저장 원본 다운로드 실패 (HTTP ' + response.status + ')');
+    }
+    const parseHeader = name => {
+      const value = response.headers.get(name);
+      return value !== null && /^[0-9]+$/.test(value) ? Number(value) : NaN;
+    };
+    const size = parseHeader('X-Session-File-Size');
+    const start = parseHeader('X-Session-Offset');
+    const length = parseHeader('X-Session-Chunk-Bytes');
+    if (!Number.isSafeInteger(size) || size < 1 || size > maxBytes ||
+        (total !== null && total !== size) || start !== offset ||
+        length !== Math.min(4 * 1024 * 1024, size - offset)) {
+      throw new Error('저장 원본 다운로드 정보가 올바르지 않습니다.');
+    }
+    const block = await response.blob();
+    checkAccount();
+    if (!block.size || block.size !== length) throw new Error('저장 원본 다운로드가 불완전합니다.');
+    total = size; offset += block.size; blocks.push(block);
+  }
+  checkAccount();
+  return new Blob(blocks, {type:mime});
+};
+
 // Recover a rejected Firebase Storage SDK upload through the same authenticated
 // server policy; the server only issues immutable, owner-scoped session paths.
 window.uploadSessionSourceWithApproval = async function(path, file, metadata, sdkUpload) {
   try {
     return await sdkUpload();
   } catch (error) {
-    if (error?.code !== 'storage/unauthorized') throw error;
+    if (!['storage/unauthorized','storage/unauthenticated'].includes(error?.code)) throw error;
     const user = auth?.currentUser;
     if (!user) throw error;
     const parts = String(path).split('/');
@@ -116,7 +164,7 @@ window.uploadSessionSourceWithApproval = async function(path, file, metadata, sd
   if (document.getElementById('programStudioCacheBootstrap')) return;
   const script = document.createElement('script');
   script.id = 'programStudioCacheBootstrap';
-  script.src = '/js/sw-register.js?v=2026.12.10.004';
+  script.src = '/js/sw-register.js?v=2026.12.10.005';
   script.defer = true;
   document.head.appendChild(script);
 })();
