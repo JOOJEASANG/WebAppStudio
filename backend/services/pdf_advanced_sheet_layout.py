@@ -47,7 +47,7 @@ def _render_actual_page_content(out_page: fitz.Page, source_doc: fitz.Document, 
         try:
             clip_page = clip_doc.new_page(width=content_box.width, height=content_box.height)
             try:
-                clip_page.show_pdf_page(adjusted, render_doc, render_index, rotate=rotation, keep_proportion=True, clip=clip)
+                clip_page.show_pdf_page(adjusted, render_doc, render_index, rotate=-rotation, keep_proportion=True, clip=clip)
             except ValueError as exc:
                 if pdf_advanced_engine.EMPTY_SOURCE_PAGE_ERROR not in str(exc):
                     raise
