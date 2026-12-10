@@ -52,6 +52,7 @@ function setBusy(busy, message = '처리 중...') {
   $('busyOverlay').hidden = !busy;
   $('busyText').textContent = message;
   $('uploadBtn').disabled = busy;
+  $('advancedAppendFileBtn').disabled = busy || !advancedState.files.length;
   $('downloadBtn').disabled = busy || !advancedState.pages.length;
   $('clearAllBtn').disabled = busy || !advancedState.pages.length;
 }
@@ -199,6 +200,8 @@ function syncHistoryButtons() {
 
 function updatePageCount() {
   $('pageCountBadge').textContent = String(advancedState.pages.length);
+  $('advancedAppendFileBtn').disabled = advancedState.busy || !advancedState.files.length;
+  $('uploadBtn').querySelector('.upload-sub').textContent = advancedState.files.length ? '기존 편집을 유지하고 다음 PDF를 뒤에 추가합니다' : '여러 파일을 연속으로 추가할 수 있습니다';
   $('downloadBtn').disabled = advancedState.busy || !advancedState.pages.length;
   $('clearAllBtn').disabled = advancedState.busy || !advancedState.pages.length;
 }
@@ -239,6 +242,7 @@ export async function loadPdfFiles(fileList, { replace = false, validatePages = 
   const incoming = [...fileList];
   if (!incoming.length) return false;
   const existingBytes = (replace ? [] : advancedState.files).reduce((sum, file) => sum + Number(file.size || 0), 0);
+  if ((replace ? 0 : advancedState.files.length) + incoming.length > 50) { setStatus('PDF는 최대 50개까지 추가할 수 있습니다.', 'error'); $('fileInput').value = ''; return false; }
   const newBytes = incoming.reduce((sum, file) => sum + Number(file.size || 0), 0);
   if (existingBytes + newBytes > 800 * 1024 * 1024) { setStatus('전체 PDF 용량은 800 MB 이하여야 합니다.', 'error'); return false; }
   if (incoming.some(file => !file.name.toLowerCase().endsWith('.pdf'))) { setStatus('PDF 파일만 불러올 수 있습니다.', 'error'); return false; }
@@ -403,7 +407,8 @@ function endErase(event){
 
 function bindUi() {
   $('uploadBtn').addEventListener('click',()=>{if(!advancedState.busy)$('fileInput').click();});
-  $('fileInput').addEventListener('change',event=>loadPdfFiles(event.target.files));
+  $('advancedAppendFileBtn').addEventListener('click',()=>{if(!advancedState.busy)$('fileInput').click();});
+  $('fileInput').addEventListener('change',event=>{const files=[...event.target.files];event.target.value='';return loadPdfFiles(files,{replace:false});});
   $('clearAllBtn').addEventListener('click',async()=>{
     if(!advancedState.pages.length||advancedState.busy)return;if(!confirm('현재 고급 편집 작업을 모두 비울까요?'))return;
     for(const doc of advancedState.documents){try{await doc.destroy();}catch(_){}}
