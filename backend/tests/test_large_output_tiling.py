@@ -233,7 +233,7 @@ def test_tiling_loader_uses_allowed_cdn_and_can_retry():
     directives = {part.strip().split()[0]: part.strip().split()[1:]
                   for part in csp.split(";") if part.strip()}
     for name in ("script-src", "worker-src", "connect-src"):
-        assert "https://cdn.jsdelivr.net" in directives[name]
+        # CSP source expressions are whitespace-delimited tokens; compare\n        # complete tokens, not URL substrings or prefix lookalikes.\n        assert any(source == "https://cdn.jsdelivr.net"\n                   for source in directives[name])
     assert "cdnjs.cloudflare.com" not in script
     assert "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" in script
     assert "https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js" in script
