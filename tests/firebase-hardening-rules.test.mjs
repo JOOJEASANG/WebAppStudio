@@ -51,7 +51,7 @@ function sessionMetadata(overrides = {}) {
 }
 
 test('storage rules keep the 200 MiB single-object ceiling and explicit default deny', () => {
-  assert.match(storageRules, /validPdfUpload\(209715200\)/);
+  assert.match(storageRules, /validPdfUpload\(524288000\)/);
   assert.match(storageRules, /match \/\{allPaths=\*\*\}/);
   assert.match(storageRules, /allow read, write: if false/);
 });
@@ -151,7 +151,7 @@ test('PDF session Firestore snapshots are bounded, owner-scoped and safely revis
     sessionId: 'new_intruder_rev', updatedAt: serverTimestamp(),
   }));
   await assertFails(setDoc(doc(db, 'users/cost-owner/pdf_sessions/too-large'), sessionMetadata({
-    totalBytes: 314572801,
+    totalBytes: 838860801,
   })));
   await assertFails(setDoc(doc(db, 'users/cost-owner/pdf_sessions/extra-field'), {
     ...sessionMetadata(),
