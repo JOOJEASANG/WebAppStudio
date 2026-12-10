@@ -36,7 +36,8 @@ async function directProcess(files, settings, token, signal) {
   const form = new FormData();
   for (const file of files) form.append('files', file);
   form.append('settings', JSON.stringify(settings));
-  const response = await fetch('/api/pdf/advanced/process', {
+  const response = await fetch(`https://us-central1-${firebase.app().options.projectId}.cloudfunctions.net/api/api/pdf/advanced/process`, {
+    mode: 'cors', credentials: 'omit',
     method: 'POST',
     headers: { Authorization: `Bearer ${token}` },
     body: form,
@@ -63,7 +64,7 @@ function uploadFile(ref, file, signal, onProgress) {
 const reusableInputs = new Map();
 let reusableOwner = '';
 
-async function storageProcess(files, settings, token, signal, onStatus, onProgress) {
+async function storageProcess(files, settings, token, signal, onStatus, onProgress, forceFresh = false) {
   const user = auth.currentUser;
   if (!user) throw new Error('로그인이 필요합니다.');
   const storage = firebase.storage();
@@ -71,8 +72,8 @@ async function storageProcess(files, settings, token, signal, onStatus, onProgre
     reusableInputs.clear();
     reusableOwner = user.uid;
   }
-  const saved = window.PdfAdvancedSessionPersistence?.reusableSourcePaths?.(files);
-  const session = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2,7)}`;
+  const saved = forceFresh ? null : window.PdfAdvancedSessionPersistence?.reusableSourcePaths?.(files);
+  const session = crypto.randomUUID().replace(/-/g, '');
   const paths = [];
   const newlyUploaded = [];
   let success = false;
@@ -80,9 +81,9 @@ async function storageProcess(files, settings, token, signal, onStatus, onProgre
     for (let index = 0; index < files.length; index++) {
       if (signal?.aborted) throw new DOMException('작업이 취소되었습니다.', 'AbortError');
       const savedPath = saved?.paths?.[index];
-      if (savedPath) { paths.push(savedPath); continue; }
+      if (savedPath && !paths.includes(savedPath)) { paths.push(savedPath); continue; }
       const cached = reusableInputs.get(files[index]);
-      if (cached?.uid === user.uid) { paths.push(cached.path); continue; }
+      if (!forceFresh && cached?.uid === user.uid && !paths.includes(cached.path)) { paths.push(cached.path); continue; }
       onStatus?.(`새 원본 PDF 업로드 중... (${index + 1}/${files.length})`);
       const path = `pdf_temp/${user.uid}/${session}/${index}.pdf`;
       paths.push(path);
@@ -102,7 +103,12 @@ async function storageProcess(files, settings, token, signal, onStatus, onProgre
         source_session_doc: saved?.docId || null }),
       signal,
     });
-    if (!response.ok) throw new Error(await readApiError(response, `서버 오류 (${response.status})`));
+    if (!response.ok) {
+      const detail = await response.clone().json().catch(() => null);
+      const error = new Error(await readApiError(response, `서버 오류 (${response.status})`));
+      error.code = detail?.code;
+      throw error;
+    }
     onProgress?.(92);
     const output = await readDelivery(response);
     success = true;
@@ -135,7 +141,23 @@ export async function processAdvancedPdf(files, settings, { signal, onStatus, on
 
   // The browser retains unchanged inputs while the tab stays open. Sending
   // only settings for subsequent exports avoids uploading full PDFs again.
-  const blob = await storageProcess(files, settings, token, signal, onStatus, onProgress);
+  let blob;
+  try {
+    blob = await storageProcess(files, settings, token, signal, onStatus, onProgress);
+  } catch (error) {
+    if (signal?.aborted || error?.name === 'AbortError') throw error;
+    if (['PDF_ADVANCED_STORAGE_NOT_FOUND', 'PDF_ADVANCED_STORAGE_FORBIDDEN'].includes(error?.code)) {
+      onStatus?.('원본 PDF를 다시 업로드하여 저장을 재시도합니다.');
+      try { blob = await storageProcess(files, settings, token, signal, onStatus, onProgress, true); }
+      catch (retryError) {
+        if (signal?.aborted || retryError?.name === 'AbortError' || totalBytes > 20 * 1024 * 1024) throw retryError;
+        blob = await directProcess(files, settings, token, signal);
+      }
+    } else if (totalBytes <= 20 * 1024 * 1024 && error?.code === 'storage/unauthorized') {
+      onStatus?.('직접 업로드 방식으로 PDF 저장을 재시도합니다.');
+      blob = await directProcess(files, settings, token, signal);
+    } else { throw error; }
+  }
   onProgress?.(100);
   return blob;
 }
