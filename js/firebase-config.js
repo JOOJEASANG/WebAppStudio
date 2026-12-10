@@ -75,6 +75,38 @@ window.downloadOwnedSessionSource = async function(collection, docId, index, pat
   return new Blob(blocks, {type:mime});
 };
 
+// Recover only rejected temporary PDF uploads using the existing approved,
+// immutable, server-generated staging path. No caller-supplied path is signed.
+window.recoverTemporaryPdfUpload = async function(error, file, user) {
+  if (!['storage/unauthorized','storage/unauthenticated'].includes(error?.code)) throw error;
+  const checkOwner = () => {
+    if (!user?.uid || auth?.currentUser?.uid !== user.uid)
+      throw new Error('로그인 계정이 변경되었습니다. 다시 로그인해 주세요.');
+  };
+  checkOwner();
+  const token = await user.getIdToken(true);
+  checkOwner();
+  const response = await fetch(`https://us-central1-${firebase.app().options.projectId}.cloudfunctions.net/api/api/pdf/stage-upload`, {
+    method:'POST', mode:'cors', credentials:'omit',
+    headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},
+    body:JSON.stringify({size_bytes:file.size})
+  });
+  const body = await response.json().catch(()=>null);
+  if (!response.ok) throw new Error(body?.detail || `서버 승인 임시 업로드 실패 (HTTP ${response.status})`);
+  const url = new URL(body?.upload_url || '');
+  const path = body?.storage_path || '';
+  const prefix = 'pdf_temp/' + user.uid + '/';
+  const allowed = url.hostname === 'storage.googleapis.com' || url.hostname.endsWith('.storage.googleapis.com') || url.hostname === 'www.googleapis.com';
+  if (!path.startsWith(prefix) || !/^[a-f0-9]{32}[/]source[.]pdf$/.test(path.slice(prefix.length))
+      || url.protocol !== 'https:' || !allowed || url.username || url.password)
+    throw new Error('서버 승인 임시 업로드 주소가 올바르지 않습니다.');
+  checkOwner();
+  const result = await fetch(url.href,{method:'PUT',headers:{'Content-Type':'application/pdf'},body:file,credentials:'omit',redirect:'error'});
+  if (!result.ok) throw new Error(`서버 승인 임시 업로드 실패 (HTTP ${result.status})`);
+  checkOwner();
+  return path;
+};
+
 // Recover a rejected Firebase Storage SDK upload through the same authenticated
 // server policy; the server only issues immutable, owner-scoped session paths.
 window.uploadSessionSourceWithApproval = async function(path, file, metadata, sdkUpload) {
@@ -164,7 +196,7 @@ window.uploadSessionSourceWithApproval = async function(path, file, metadata, sd
   if (document.getElementById('programStudioCacheBootstrap')) return;
   const script = document.createElement('script');
   script.id = 'programStudioCacheBootstrap';
-  script.src = '/js/sw-register.js?v=2026.12.10.008';
+  script.src = '/js/sw-register.js?v=2026.12.10.009';
   script.defer = true;
   document.head.appendChild(script);
 })();

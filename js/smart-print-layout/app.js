@@ -420,10 +420,18 @@
           if (savedPath) { paths.push(savedPath); continue; }
           const cached = fresh ? null : cachedSources.get(files[index]);
           if (cached?.uid === user.uid) { paths.push(cached.path); continue; }
-          const path = `pdf_temp/${user.uid}/${sessionId}/${index}.pdf`;
+          let path = `pdf_temp/${user.uid}/${sessionId}/${index}.pdf`;
           status(`새 원본 업로드 중... (${index + 1}/${files.length})`);
           paths.push(path); newlyUploaded.push(path);
-          await storage.ref(path).put(files[index], {contentType:'application/pdf'});
+          try {
+            await storage.ref(path).put(files[index], {contentType:'application/pdf'});
+          } catch(error) {
+            if(typeof window.recoverTemporaryPdfUpload!=='function')throw error;
+            path=await window.recoverTemporaryPdfUpload(error,files[index],user);
+            paths[paths.length-1]=path;
+            newlyUploaded[newlyUploaded.length-1]=path;
+          }
+          if(window.auth?.currentUser?.uid!==user.uid)throw new Error('로그인 계정이 변경되었습니다.');
           cachedSources.set(files[index], {uid:user.uid,path});
         }
         status(newlyUploaded.length ? '서버에서 PDF 생성 중...' : '원본 재업로드 없이 PDF 생성 중...');
