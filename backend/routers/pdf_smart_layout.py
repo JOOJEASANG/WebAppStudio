@@ -262,7 +262,10 @@ def smart_layout_storage(uid: str):
         return _error('PDF 파일 경로가 올바르지 않습니다.', 400, 'SMART_LAYOUT_INVALID_PATHS')
     temporary = [p for p in paths if isinstance(p, str) and p.startswith(f'pdf_temp/{uid}/')]
     saved = [p for p in paths if p not in temporary]
-    if any(not re.fullmatch(rf'pdf_temp/{re.escape(uid)}/[A-Za-z0-9_-]{{8,40}}/[0-9]{{1,2}}\.pdf', p) for p in temporary):
+    # Legacy SDK staging and immutable server-issued staging both belong
+    # to this authenticated owner. Keep the server-issued shape strict.
+    temp_pattern = rf'pdf_temp/{re.escape(uid)}/(?:[A-Za-z0-9_-]{{8,40}}/[0-9]{{1,2}}\.pdf|[a-f0-9]{{32}}/source\.pdf)'
+    if any(not re.fullmatch(temp_pattern, p) for p in temporary):
         return _error('임시 PDF 경로가 올바르지 않습니다.', 403, 'SMART_LAYOUT_FORBIDDEN')
     if saved:
         if not isinstance(source_session_doc, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', source_session_doc):
