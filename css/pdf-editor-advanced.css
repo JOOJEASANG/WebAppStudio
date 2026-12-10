@@ -9,3 +9,9 @@ body[data-pdf-advanced-standalone="1"] #previewScroll>#emptyState strong,body[da
 body[data-pdf-advanced-standalone="1"] #previewScroll>#emptyState[hidden]{display:none!important}
 @media(max-width:980px){.advanced-app{grid-template-columns:300px minmax(0,1fr)}.advanced-sidebar{padding:11px}.number-grid.four{grid-template-columns:repeat(2,1fr)}.button-grid.four{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:720px){body{overflow:auto}.advanced-app{display:block;height:auto;min-height:100vh}.advanced-sidebar{height:auto;max-height:none;border-right:0;border-bottom:1px solid var(--line)}.advanced-workspace{height:70vh;min-height:520px}.sidebar-top{top:-11px}.page-list{max-height:160px}}
+/* Expanded editing workspace: paper size is unchanged; only preview bounds grow. */
+#workspaceOverflowNotice{padding:6px 14px;font-size:12px;font-weight:700;color:#92400e;background:#fffbeb;border-bottom:1px solid #fde68a}
+#workspaceOverflowNotice[hidden],#editFrame[hidden]{display:none!important}
+#workspaceEditViewBtn[aria-pressed="true"],#workspaceOutputViewBtn[aria-pressed="true"]{background:#e0edff;color:#1d4ed8;border-color:#93b4ef}
+.workspace-toolbar .toolbar-actions{flex-wrap:wrap}
+.preview-scroll{justify-content:safe center}
