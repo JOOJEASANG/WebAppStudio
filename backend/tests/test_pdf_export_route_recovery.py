@@ -48,7 +48,7 @@ def test_advanced_stage_failure_falls_back_to_direct_upload():
 import assert from 'node:assert/strict';
 import {webcrypto} from 'node:crypto';
 import {processAdvancedPdf} from './js/pdf-editor-advanced/api.js';
-globalThis.crypto = webcrypto;
+if (!globalThis.crypto) Object.defineProperty(globalThis, 'crypto', {value:webcrypto});
 globalThis.window = {};
 globalThis.auth = {currentUser:{uid:'test-user',getIdToken:async()=> 'test-token'}};
 globalThis.firebase = {app:()=>({options:{projectId:'test'}}),storage:()=>({ref:()=>({
