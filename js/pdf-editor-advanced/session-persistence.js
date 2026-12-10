@@ -241,10 +241,10 @@ async function saveCurrentSession(mode = 'new') {
       const path = `pdf_sessions/${user.uid}/${sessionId}/src_${index}.pdf`;
       storagePaths.push(path);
       uploadedPaths.push(path);
-      await storage.ref(path).put(files[index], {
+      await (window.uploadSessionSourceWithApproval || ((_path, _file, _metadata, upload) => upload()))(path, files[index], { contentType: 'application/pdf' }, async () => await storage.ref(path).put(files[index], {
         contentType: 'application/pdf',
         customMetadata: { ownerUid: user.uid, purpose: 'pdf-session-source', sessionId },
-      });
+      }));
     }
     status.textContent = '편집 상태 저장 중...';
     const payload = {
