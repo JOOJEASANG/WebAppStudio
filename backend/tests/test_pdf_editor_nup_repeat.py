@@ -12,7 +12,7 @@ def test_lightweight_pdf_editor_loads_same_page_repeat_module():
 
     assert "function loadNupRepeat()" in runtime
     assert "/js/pdf-editor/nup-repeat.js?v=20261014-4" in runtime
-    assert ".then(()=>advanced?loadAdvancedRuntime():loadNupRepeat())" in runtime
+    assert ".then(()=>advanced?loadAdvancedRuntime():(document.documentElement.dataset.pdfDedicatedApp==='booklet'?true:loadNupRepeat()))" in runtime
 
 
 def test_repeat_supports_only_two_or_four_copies_per_sheet():
