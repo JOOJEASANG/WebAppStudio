@@ -27,6 +27,38 @@ window.storage = storage;
 window.googleProvider = googleProvider;
 window.firebaseConfig = firebaseConfig;
 
+// Recover a rejected Firebase Storage SDK upload through the same authenticated
+// server policy; the server only issues immutable, owner-scoped session paths.
+window.uploadSessionSourceWithApproval = async function(path, file, metadata, sdkUpload) {
+  try {
+    return await sdkUpload();
+  } catch (error) {
+    if (error?.code !== 'storage/unauthorized') throw error;
+    const user = auth?.currentUser;
+    if (!user) throw error;
+    const parts = String(path).split('/');
+    const [root, uid, sessionId, fileName] = parts;
+    if (parts.length !== 4 || uid !== user.uid || !/^[a-f0-9]{32}$/.test(sessionId)) throw error;
+    const kind = root === 'pdf_sessions' ? 'pdf' : root === 'print_checker_sessions' ? 'checker' : '';
+    if (!kind) throw error;
+    const token = await user.getIdToken(true);
+    const response = await fetch(`https://us-central1-${firebase.app().options.projectId}.cloudfunctions.net/api/api/pdf/session-stage-upload`, {
+      method:'POST', mode:'cors', credentials:'omit',
+      headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},
+      body:JSON.stringify({kind,session_id:sessionId,file_name:fileName,size_bytes:file.size})
+    });
+    const body = await response.json().catch(()=>null);
+    if (!response.ok) throw new Error(body?.detail || `서버 승인 저장 실패 (HTTP ${response.status})`);
+    const url = new URL(body?.upload_url);
+    const allowed = url.hostname === 'storage.googleapis.com' || url.hostname.endsWith('.storage.googleapis.com') || url.hostname === 'www.googleapis.com';
+    if (body?.storage_path !== path || url.protocol !== 'https:' || !allowed || url.username || url.password || auth.currentUser?.uid !== uid)
+      throw new Error('서버 승인 저장 주소가 올바르지 않습니다.');
+    const result = await fetch(url.href,{method:'PUT',headers:{'Content-Type':metadata.contentType},body:file,credentials:'omit',redirect:'error'});
+    if (!result.ok) throw new Error(`서버 승인 원본 저장 실패 (HTTP ${result.status})`);
+  }
+};
+
+
 (() => {
   const UI_VERSION = '20261007-03';
   const existingUiStyles = document.getElementById('programStudioUiV2Styles')
