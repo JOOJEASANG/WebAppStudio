@@ -67,7 +67,8 @@
   }
 
   function onDrop(event) {
-    if (!event.target?.closest?.('#uploadZone')) return;
+    if (!event.dataTransfer?.files?.length) return;
+    if (!event.target?.closest?.('#uploadZone') && document.documentElement.dataset.pdfDedicatedApp !== 'booklet') return;
     const result = validate(event.dataTransfer?.files, currentMode());
     if (!result.ok) block(event, result);
   }
