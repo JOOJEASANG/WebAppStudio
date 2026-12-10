@@ -1,4 +1,4 @@
-const APP_VERSION='2026.12.10.010';
+const APP_VERSION='2026.12.10.011';
 const CACHE_PREFIX='program-studio-';
 
 async function purgeProgramStudioCaches(){

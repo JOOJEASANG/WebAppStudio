@@ -504,49 +504,45 @@ async function apiPdfTool(op, fileOrFiles, params = {}) {
   return { blob, meta: { removed: removed ? Number(removed) : null } };
 }
 
-let __preflightTemp = null;
-
-function _samePreflightFile(file) {
-  return __preflightTemp
-    && __preflightTemp.file === file
-    && __preflightTemp.name === file.name
-    && __preflightTemp.size === file.size
-    && __preflightTemp.lastModified === file.lastModified;
-}
-
-async function _ensurePreflightStoragePath(file, onStatus) {
-  const user = auth.currentUser;
+// Each preflight endpoint consumes and deletes its temporary source. Never
+// share that object between concurrent requests or different user accounts.
+async function _ensurePreflightStoragePath(file, onStatus, user = auth.currentUser) {
   if (!user) throw new Error('로그인이 필요합니다.');
   if (!file) throw new Error('PDF 파일을 먼저 선택하세요.');
-  if (_samePreflightFile(file) && __preflightTemp.path) return __preflightTemp.path;
-  if (_samePreflightFile(file) && __preflightTemp.uploadPromise) return __preflightTemp.uploadPromise;
-
   const st = await _ensureStorage();
   const uid = user.uid;
+  const checkOwner = () => {
+    if (auth.currentUser?.uid !== uid) throw new Error('로그인 계정이 변경되었습니다.');
+  };
+  checkOwner();
   const sessionId = crypto.randomUUID().replace(/-/g, '');
   const safeName = (file.name || 'document.pdf').replace(/[^a-zA-Z0-9_.-]/g, '_').slice(0, 80) || 'document.pdf';
-  const path = `preflight_temp/${uid}/${sessionId}/${safeName.toLowerCase().endsWith('.pdf') ? safeName : safeName + '.pdf'}`;
-
-  const uploadPromise = (async () => {
-    onStatus && onStatus('대용량 PDF 임시 업로드 중...');
+  let path = `preflight_temp/${uid}/${sessionId}/${safeName.toLowerCase().endsWith('.pdf') ? safeName : safeName + '.pdf'}`;
+  onStatus && onStatus('대용량 PDF 임시 업로드 중...');
+  try {
     try {
       await st.ref(path).put(file, { contentType: 'application/pdf' });
-      __preflightTemp = { file, name: file.name, size: file.size, lastModified: file.lastModified, path };
-      return path;
-    } catch (err) {
-      __preflightTemp = null;
-      throw err;
+    } catch (error) {
+      if (typeof window.recoverTemporaryPdfUpload !== 'function') throw error;
+      path = await window.recoverTemporaryPdfUpload(error, file, user, 'preflight_temp');
     }
-  })();
-  __preflightTemp = { file, name: file.name, size: file.size, lastModified: file.lastModified, path: null, uploadPromise };
-  return uploadPromise;
+    checkOwner();
+    return path;
+  } catch (error) {
+    try { await st.ref(path).delete(); } catch (_) {}
+    throw error;
+  }
 }
 
 async function _preflightStorageRequest(endpoint, file, { expectBlob = false, onStatus } = {}) {
-  const token = await _getToken();
-  const path = await _ensurePreflightStoragePath(file, onStatus);
-  onStatus && onStatus(endpoint.includes('check') ? '서버에서 PDF 검수 중...' : '서버에서 PDF 복구/정상화 중...');
+  const user = auth.currentUser;
+  if (!user) throw new Error('로그인이 필요합니다.');
+  const token = await user.getIdToken(true);
+  if (auth.currentUser?.uid !== user.uid) throw new Error('로그인 계정이 변경되었습니다.');
+  const path = await _ensurePreflightStoragePath(file, onStatus, user);
   try {
+    if (auth.currentUser?.uid !== user.uid) throw new Error('로그인 계정이 변경되었습니다.');
+    onStatus && onStatus(endpoint.includes('check') ? '서버에서 PDF 검수 중...' : '서버에서 PDF 복구/정상화 중...');
     const resp = await _fetchLongPdfApi(`/api/preflight/${endpoint}`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -556,10 +552,10 @@ async function _preflightStorageRequest(endpoint, file, { expectBlob = false, on
       const msg = await _readApiError(resp, `서버 오류 (${resp.status})`);
       throw new Error(msg || 'PDF 처리 중 오류가 발생했습니다.');
     }
-    return expectBlob ? _readPdfDelivery(resp) : resp.json();
+    return expectBlob ? await _readPdfDelivery(resp) : await resp.json();
   } finally {
-    // Storage-backed endpoints delete the object server-side. Never reuse that path.
-    __preflightTemp = null;
+    // Normally removed by the server; also clean up on connection failure.
+    try { const st = await _ensureStorage(); await st.ref(path).delete(); } catch (_) {}
   }
 }
 
@@ -616,7 +612,7 @@ async function _preflightDirectFix(file) {
 }
 
 async function apiPreflightFix(file, opts = {}) {
-  const useStorage = (file?.size || 0) > 20 * 1024 * 1024 || _samePreflightFile(file);
+  const useStorage = (file?.size || 0) > 20 * 1024 * 1024;
   if (useStorage) return _preflightStorageRequest('fix-storage', file, { ...opts, expectBlob: true });
   try {
     return await _preflightDirectFix(file);
