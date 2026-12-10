@@ -32,7 +32,7 @@ def test_layout_session_save_uses_owner_metadata_and_loads_source_files_back():
         "purpose: 'pdf-session-source'",
         "sessionId",
         "state: snapshotMeta.stateJson",
-        "MAX_SESSION_BYTES = 300 * 1024 * 1024",
+        "MAX_SESSION_BYTES = 800 * 1024 * 1024",
         "MAX_STATE_BYTES = 780 * 1024",
     ):
         assert marker in safety
@@ -97,8 +97,8 @@ def test_advanced_session_limits_match_existing_pdf_session_security_contract():
     for marker in (
         "MAX_SESSIONS = 10",
         "MAX_FILES = 50",
-        "MAX_FILE_BYTES = 200 * 1024 * 1024",
-        "MAX_TOTAL_BYTES = 300 * 1024 * 1024",
+        "MAX_FILE_BYTES = 500 * 1024 * 1024",
+        "MAX_TOTAL_BYTES = 800 * 1024 * 1024",
         "MAX_STATE_BYTES = 780 * 1024",
         "new TextEncoder().encode",
         "const stateBytes = utf8Bytes(serialized)",
