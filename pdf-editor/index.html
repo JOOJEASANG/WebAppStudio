@@ -75,6 +75,8 @@
     .mode-btn { flex: 1; border: 1.5px solid var(--line); border-radius: 8px; padding: 6px 3px; font-size: 10px; font-weight: 800; color: #6b7280; background: #fff; cursor: pointer; font-family: inherit; transition: all 0.15s; text-align: center; line-height: 1.3; }
     .mode-btn.active { border-color: var(--primary); color: var(--primary); background: #eff6ff; }
     .mode-btn.break-active { border-color: #7c3aed; color: #7c3aed; background: #f5f3ff; }
+    #bookletAppendFileBtn:not([hidden]) { display:block; flex:1; color:var(--primary); border-color:var(--primary); background:#eff6ff; font-size:12px; padding:8px; }
+    #bookletAppendFileBtn[hidden] { display:none!important; }
     .mode-btn:hover:not(.active):not(.break-active) { border-color: #94a3b8; color: #374151; }
 
     /* N-up grid */
@@ -502,6 +504,7 @@
           <button class="mode-btn active" data-mode="new">📄 새 파일</button>
           <button class="mode-btn" data-mode="cont">➕ 연속 추가</button>
           <button class="mode-btn" data-mode="break">📌 비연속 추가</button>
+          <button type="button" class="mode-btn" id="bookletAppendFileBtn" hidden>＋ PDF 파일 추가</button>
         </div>
         <input type="file" id="fileInput" accept=".pdf,application/pdf" multiple aria-label="PDF 파일 선택">
       </div>
@@ -1933,7 +1936,7 @@ document.querySelectorAll('.sec-head[data-sec]').forEach(head => {
 });
 
 // ── Upload mode ───────────────────────────────────────────────────────
-document.querySelectorAll('.mode-btn').forEach(btn => {
+document.querySelectorAll('.mode-btn[data-mode]').forEach(btn => {
   btn.addEventListener('click', () => {
     document.querySelectorAll('.mode-btn').forEach(b => {
       b.classList.remove('active','break-active');
@@ -1943,6 +1946,28 @@ document.querySelectorAll('.mode-btn').forEach(btn => {
     else btn.classList.add('active');
   });
 });
+
+// Dedicated booklet uses one continuous reading order across all source PDFs.
+if (pdfDedicatedBooklet()) {
+  const appendButton = $('bookletAppendFileBtn');
+  appendButton.hidden = false;
+  document.querySelectorAll('.mode-btn[data-mode]').forEach(button => {
+    button.hidden = true;
+    button.style.display = 'none';
+  });
+  const chooseBookletAppend = () => {
+    _uploadMode = uploadedFiles.length ? 'cont' : 'new';
+  };
+  appendButton.addEventListener('click', () => {
+    chooseBookletAppend();
+    $('fileInput').click();
+  });
+  $('fileInput').addEventListener('change', chooseBookletAppend, true);
+  document.addEventListener('drop', event => {
+    if (event.dataTransfer?.files?.length) chooseBookletAppend();
+  }, true);
+  $('uploadZoneSub').textContent = '기존 작업을 유지하고 다음 PDF를 뒤에 추가합니다';
+}
 
 // ── Upload zone ───────────────────────────────────────────────────────
 $('uploadZone').addEventListener('click', () => $('fileInput').click());
