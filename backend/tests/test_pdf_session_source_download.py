@@ -130,7 +130,7 @@ def test_missing_session_returns_not_found(env):
 def test_file_limit_is_enforced_before_transfer(env, monkeypatch):
     client, _, _, bucket, _ = env
     class Oversized:
-        size = 201 * 1024 * 1024
+        size = 501 * 1024 * 1024
         def reload(self, timeout):
             pass
     monkeypatch.setattr(bucket, "blob", lambda path: Oversized())

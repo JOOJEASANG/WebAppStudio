@@ -315,11 +315,12 @@ async function apiProcessPdf(files, settings, options = {}) {
   if (signal?.aborted) throw _makeAbortError();
 
   // Reject unsupported output before Storage initialization or any network upload.
-  const maxOutputInputBytes = 500 * 1024 * 1024;
+  const maxOutputInputBytes = 800 * 1024 * 1024;
   const inputBytes = files.reduce((sum, file) => sum + Number(file?.size || 0), 0);
   let capacityError = '';
   if (files.length > 50) capacityError = '최종 PDF 생성은 원본 파일 최대 50개까지 지원합니다.';
-  else if (inputBytes > maxOutputInputBytes) capacityError = '최종 PDF 생성용 원본 합계는 최대 500MB입니다. 작업을 나누어 출력해 주세요.';
+  else if (files.some(file => Number(file?.size || 0) > 500 * 1024 * 1024)) capacityError = '최종 PDF 생성은 파일당 최대 500MB까지 지원합니다.';
+  else if (inputBytes > maxOutputInputBytes) capacityError = '최종 PDF 생성용 원본 합계는 최대 800MB입니다. 작업을 나누어 출력해 주세요.';
   else if (Array.isArray(settings?.pages) && settings.pages.length > 2000) capacityError = '최종 PDF 생성은 작업당 최대 2,000페이지까지 지원합니다. 작업을 나누어 출력해 주세요.';
   if (capacityError) {
     _finishManagedPdfOperation(__managedOperation, 'error', capacityError);
@@ -369,12 +370,12 @@ async function apiProcessPdf(files, settings, options = {}) {
     for (let i = 0; i < files.length; i++) {
       if (controller.signal.aborted) throw _makeAbortError();
       const savedPath = forceFreshSources ? null : saved?.paths?.[i];
-      if (reuseSources && savedPath) {
+      if (reuseSources && savedPath && !storagePaths.includes(savedPath)) {
         storagePaths.push(savedPath);
         continue;
       }
       const existing = reuseSources && !forceFreshSources ? _pdfEditorExportInputs.get(files[i]) : null;
-      if (existing?.uid === uid && existing.path) {
+      if (existing?.uid === uid && existing.path && !storagePaths.includes(existing.path)) {
         storagePaths.push(existing.path);
         continue;
       }
@@ -419,7 +420,7 @@ async function apiProcessPdf(files, settings, options = {}) {
     const detail = await resp.clone().json().catch(() => null);
     const msg = await _readApiError(resp, `서버 오류 (${resp.status})`);
     trace = detail?.request_id || '';
-    if (attempt === 0 && reuseSources && resp.status === 404 && detail?.code === 'PDF_STORAGE_FILE_NOT_FOUND') {
+    if (attempt === 0 && reuseSources && ((resp.status === 404 && detail?.code === 'PDF_STORAGE_FILE_NOT_FOUND') || (resp.status === 403 && detail?.code === 'PDF_STORAGE_PATH_FORBIDDEN' && saved?.docId) || (resp.status === 400 && detail?.code === 'PDF_DUPLICATE_STORAGE_PATH'))) {
       for (const [file, cached] of _pdfEditorExportInputs) {
         if (storagePaths.includes(cached.path)) _pdfEditorExportInputs.delete(file);
       }

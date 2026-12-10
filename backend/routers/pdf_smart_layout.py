@@ -27,7 +27,7 @@ MAX_DIRECT_FILE_BYTES = 20 * 1024 * 1024
 MAX_DIRECT_TOTAL_BYTES = 20 * 1024 * 1024
 MAX_DIRECT_RESPONSE_BYTES = 18 * 1024 * 1024
 MAX_STORAGE_FILE_BYTES = 500 * 1024 * 1024
-MAX_STORAGE_TOTAL_BYTES = 500 * 1024 * 1024
+MAX_STORAGE_TOTAL_BYTES = 800 * 1024 * 1024
 MAX_FILES = 30
 MM_TO_PT = 72.0 / 25.4
 
@@ -296,7 +296,7 @@ def smart_layout_storage(uid: str):
                 return _error('PDF 한 파일은 500MB 이하만 처리할 수 있습니다.', 413, 'SMART_LAYOUT_FILE_TOO_LARGE')
             total += size
             if total > MAX_STORAGE_TOTAL_BYTES:
-                return _error('PDF 전체 크기는 500MB 이하로 처리해 주세요.', 413, 'SMART_LAYOUT_TOTAL_TOO_LARGE')
+                return _error('PDF 전체 크기는 800MB 이하로 처리해 주세요.', 413, 'SMART_LAYOUT_TOTAL_TOO_LARGE')
             blobs.append(blob)
         # Validate aggregate metadata first; avoid holding 500 MiB of Python
         # byte buffers alongside MuPDF's decoded resources and output.
@@ -311,7 +311,7 @@ def smart_layout_storage(uid: str):
                     return _error('PDF 한 파일은 500MB 이하만 처리할 수 있습니다.', 413, 'SMART_LAYOUT_FILE_TOO_LARGE')
                 actual_total += size
                 if actual_total > MAX_STORAGE_TOTAL_BYTES:
-                    return _error('PDF 전체 크기는 500MB 이하로 처리해 주세요.', 413, 'SMART_LAYOUT_TOTAL_TOO_LARGE')
+                    return _error('PDF 전체 크기는 800MB 이하로 처리해 주세요.', 413, 'SMART_LAYOUT_TOTAL_TOO_LARGE')
                 local_paths.append(target)
             filenames = [path.name for path in local_paths]
             return _render_smart_result(uid, raw_settings, settings, trim_width_mm, trim_height_mm, local_paths, filenames)

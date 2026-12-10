@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 MAX_PDF_FILE_BYTES = 500 * 1024 * 1024
 MAX_DIRECT_TOTAL_PDF_BYTES = 20 * 1024 * 1024
 MAX_DIRECT_RESPONSE_BYTES = 20 * 1024 * 1024
-MAX_TOTAL_PDF_BYTES = 500 * 1024 * 1024
+MAX_TOTAL_PDF_BYTES = 800 * 1024 * 1024
 MAX_PDF_FILES = 50
 MAX_REQUEST_PAGES = 2000
 
@@ -128,7 +128,7 @@ def _validate_page_references(req: PdfProcessRequest, docs: list[fitz.Document])
 _SESSION_DOC_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 _SESSION_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,40}$")
 _SESSION_CHUNK_BYTES = 4 * 1024 * 1024
-_SESSION_MAX_FILE_BYTES = 200 * 1024 * 1024
+_SESSION_MAX_FILE_BYTES = 500 * 1024 * 1024
 
 
 @pdf_bp.route("/session-source", methods=["GET"])

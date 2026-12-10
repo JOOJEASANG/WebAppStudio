@@ -5,7 +5,7 @@
   const PDFJS_WORKER = `https://cdn.jsdelivr.net/npm/pdfjs-dist@${PDFJS_VERSION}/build/pdf.worker.min.js`;
   const MAX_FILES = 30;
   const MAX_FILE_BYTES = 500 * 1024 * 1024;
-  const MAX_TOTAL_BYTES = 500 * 1024 * 1024;
+  const MAX_TOTAL_BYTES = 800 * 1024 * 1024;
   const MAX_TOTAL_COPIES = 2000;
   const EPS = 1e-7;
   const PAPER = {
@@ -107,7 +107,7 @@
     const incoming = [...fileList];
     if (!incoming.length) return;
     if (state.items.length + incoming.length > MAX_FILES) return status(`파일은 최대 ${MAX_FILES}개까지 추가할 수 있습니다.`, 'error');
-    if (state.items.reduce((sum, item) => sum + item.file.size, 0) + incoming.reduce((sum, file) => sum + file.size, 0) > MAX_TOTAL_BYTES) return status('전체 PDF 용량은 최대 500MB까지 가능합니다.', 'error');
+    if (state.items.reduce((sum, item) => sum + item.file.size, 0) + incoming.reduce((sum, file) => sum + file.size, 0) > MAX_TOTAL_BYTES) return status('전체 PDF 용량은 최대 800MB까지 가능합니다.', 'error');
     setBusy(true); status('PDF 크기와 앞·뒷면을 확인하는 중...');
     try {
       for (const file of incoming) {

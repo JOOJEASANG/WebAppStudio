@@ -5,8 +5,8 @@ import { loadPdfFiles } from './app.js?v=20261027-3';
 const $ = id => document.getElementById(id);
 const MAX_SESSIONS = 10;
 const MAX_FILES = 50;
-const MAX_FILE_BYTES = 200 * 1024 * 1024;
-const MAX_TOTAL_BYTES = 300 * 1024 * 1024;
+const MAX_FILE_BYTES = 500 * 1024 * 1024;
+const MAX_TOTAL_BYTES = 800 * 1024 * 1024;
 const MAX_STATE_BYTES = 780 * 1024;
 const SESSION_COLLECTION = 'pdf_advanced_sessions';
 const SESSION_FORMAT = 'program-studio-advanced-pdf-session';
@@ -160,9 +160,9 @@ function validateSave(files, state) {
   if (!window.auth?.currentUser) throw new Error('로그인이 필요합니다.');
   if (!files.length) throw new Error('저장할 PDF가 없습니다.');
   if (files.length > MAX_FILES) throw new Error(`원본 PDF는 최대 ${MAX_FILES}개까지 저장할 수 있습니다.`);
-  if (files.some(file => Number(file.size || 0) > MAX_FILE_BYTES)) throw new Error('PDF 한 파일은 최대 200MB까지 저장할 수 있습니다.');
+  if (files.some(file => Number(file.size || 0) > MAX_FILE_BYTES)) throw new Error('PDF 한 파일은 최대 500MB까지 저장할 수 있습니다.');
   const bytes = totalBytes(files);
-  if (bytes > MAX_TOTAL_BYTES) throw new Error('원본 PDF 전체 합계는 최대 300MB까지 저장할 수 있습니다.');
+  if (bytes > MAX_TOTAL_BYTES) throw new Error('원본 PDF 전체 합계는 최대 800MB까지 저장할 수 있습니다.');
   if (!state.pages.length) throw new Error('저장할 편집 페이지가 없습니다.');
   for (const [index, page] of state.pages.entries()) {
     if (!Number.isInteger(page.fileIndex) || page.fileIndex < 0 || page.fileIndex >= files.length) throw new Error(`${index + 1}페이지의 원본 파일 연결이 올바르지 않습니다.`);

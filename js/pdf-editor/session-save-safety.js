@@ -7,8 +7,8 @@
   const MAX_INSTALL_ATTEMPTS = 40;
   const MAX_SESSIONS = 10;
   const MAX_SESSION_FILES = 50;
-  const MAX_FILE_BYTES = 200 * 1024 * 1024;
-  const MAX_SESSION_BYTES = 300 * 1024 * 1024;
+  const MAX_FILE_BYTES = 500 * 1024 * 1024;
+  const MAX_SESSION_BYTES = 800 * 1024 * 1024;
   const MAX_STATE_BYTES = 780 * 1024;
   let installAttempts = 0;
   let active = false;
@@ -53,10 +53,10 @@
     }
     const bytes = totalBytes(files);
     if (files.some((file) => Number(file?.size || 0) > MAX_FILE_BYTES)) {
-      throw new Error('저장 세션의 PDF 한 파일은 최대 200MB까지 가능합니다.');
+      throw new Error('저장 세션의 PDF 한 파일은 최대 500MB까지 가능합니다.');
     }
     if (bytes > MAX_SESSION_BYTES) {
-      throw new Error('저장 세션의 원본 PDF 전체 합계는 최대 300MB까지 가능합니다.');
+      throw new Error('저장 세션의 원본 PDF 전체 합계는 최대 800MB까지 가능합니다.');
     }
     if (!state || !Array.isArray(state.pages)) {
       throw new Error('편집 페이지 상태를 확인할 수 없습니다.');

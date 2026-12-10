@@ -41,7 +41,7 @@ def test_storage_backed_pdf_utility_policy_is_500mb_file_800mb_job_with_bounded_
 
     main = MAIN.read_text(encoding="utf-8")
     assert "PDF_STORAGE_FILE_BYTES = 500 * MIB" in main
-    assert "PDF_STORAGE_TOTAL_BYTES = 500 * MIB" in main
+    assert "PDF_STORAGE_TOTAL_BYTES = 800 * MIB" in main
     assert "PDF_UTILITY_FILE_BYTES = 500 * MIB" in main
     assert "PDF_UTILITY_TOTAL_BYTES = 800 * MIB" in main
     assert "preflight_router.MAX_STORAGE_PDF_BYTES = PDF_UTILITY_FILE_BYTES" in main
@@ -109,9 +109,9 @@ def test_pdf_editor_workspace_stays_bounded_while_utility_gets_separate_roomy_li
     utility = UTILITY_POLICY.read_text(encoding="utf-8")
 
     assert "MAX_FILE_BYTES = 500 * 1024 * 1024" in editor
-    assert "MAX_SESSION_FILE_BYTES = 200 * 1024 * 1024" in editor
+    assert "MAX_SESSION_FILE_BYTES = 500 * 1024 * 1024" in editor
     assert "MAX_WORKSPACE_TOTAL_BYTES = 800 * 1024 * 1024" in editor
-    assert "MAX_SESSION_TOTAL_BYTES = 300 * 1024 * 1024" in editor
+    assert "MAX_SESSION_TOTAL_BYTES = 800 * 1024 * 1024" in editor
     assert "totalBytes > MAX_WORKSPACE_TOTAL_BYTES" in editor
     assert "total <= MAX_SESSION_TOTAL_BYTES" in editor
     assert "maxWorkspaceTotalBytes: MAX_WORKSPACE_TOTAL_BYTES" in editor
@@ -120,15 +120,15 @@ def test_pdf_editor_workspace_stays_bounded_while_utility_gets_separate_roomy_li
     assert "document.addEventListener('drop', onDrop, true)" in editor
     assert ".thumb-item[hidden],.thumb-item[data-file-collapsed=\"true\"]{display:none!important;}" in editor
 
-    assert "MAX_FILE_BYTES = 200 * 1024 * 1024" in session
-    assert "MAX_SESSION_BYTES = 300 * 1024 * 1024" in session
+    assert "MAX_FILE_BYTES = 500 * 1024 * 1024" in session
+    assert "MAX_SESSION_BYTES = 800 * 1024 * 1024" in session
     assert "MAX_STATE_BYTES = 780 * 1024" in session
     assert "new TextEncoder().encode" in session
     assert "stateBytes > MAX_STATE_BYTES" in session
     assert "state: snapshotMeta.stateJson" in session
     assert "maxStateBytes: MAX_STATE_BYTES" in session
     assert "totalBytes: snapshotMeta.totalBytes" in session
-    assert "원본 PDF 전체 합계는 최대 300MB" in session
+    assert "원본 PDF 전체 합계는 최대 800MB" in session
 
     compact = "".join(utility.split())
     assert "constMAX_FILE_BYTES=500*1024*1024" in compact
@@ -138,7 +138,7 @@ def test_pdf_editor_workspace_stays_bounded_while_utility_gets_separate_roomy_li
     assert "500mb-file-800mb-job-v4" in utility
 
 
-def test_storage_rules_allow_500mb_transient_utility_but_keep_sessions_200mb():
+def test_storage_rules_allow_500mb_transient_and_session_pdf_sources():
     rules = STORAGE_RULES.read_text(encoding="utf-8")
     pdf_temp = rules[rules.index("match /pdf_temp/"):rules.index("match /preflight_temp/")]
     preflight_temp = rules[rules.index("match /preflight_temp/"):rules.index("match /pdf_sessions/")]
@@ -152,7 +152,7 @@ def test_storage_rules_allow_500mb_transient_utility_but_keep_sessions_200mb():
         assert "validPdfUpload(524288000)" in block
         assert "allow update: if false;" in block
     assert "validSessionUpload(userId, sessionId, fileName)" in sessions
-    assert "validPdfUpload(209715200)" in rules
+    assert "validPdfUpload(524288000)" in rules
     assert "require_program_access_for_request" in MAIN.read_text(encoding="utf-8")
     results = rules[rules.index("match /pdf_results/"):rules.index("match /design_projects/")]
     assert "allow read: if isOwner(userId);" in results

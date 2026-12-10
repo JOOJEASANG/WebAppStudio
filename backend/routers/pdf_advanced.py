@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 MAX_PDF_FILE_BYTES = 500 * 1024 * 1024
 MAX_DIRECT_TOTAL_PDF_BYTES = 20 * 1024 * 1024
 MAX_DIRECT_RESPONSE_BYTES = 20 * 1024 * 1024
-MAX_TOTAL_PDF_BYTES = 500 * 1024 * 1024
+MAX_TOTAL_PDF_BYTES = 800 * 1024 * 1024
 MAX_PDF_FILES = 50
 MAX_REQUEST_PAGES = 2000
 
@@ -88,7 +88,7 @@ def _validate_bytes(req: PdfAdvancedProcessRequest, files: list[bytes]) -> None:
                 raise ValueError("파일이 500 MB를 초과합니다")
             total += len(data)
             if total > MAX_TOTAL_PDF_BYTES:
-                raise ValueError("전체 파일 용량은 최대 500 MB까지 처리할 수 있습니다")
+                raise ValueError("전체 파일 용량은 최대 800 MB까지 처리할 수 있습니다")
             try:
                 docs.append(fitz.open(stream=data, filetype="pdf"))
             except Exception as exc:
@@ -109,7 +109,7 @@ def _validate_paths(req: PdfAdvancedProcessRequest, paths: list[Path]) -> None:
                 raise ValueError("파일이 500 MB를 초과합니다")
             total += size
             if total > MAX_TOTAL_PDF_BYTES:
-                raise ValueError("전체 파일 용량은 최대 500 MB까지 처리할 수 있습니다")
+                raise ValueError("전체 파일 용량은 최대 800 MB까지 처리할 수 있습니다")
             try:
                 docs.append(fitz.open(str(path)))
             except Exception as exc:
@@ -283,7 +283,7 @@ def process_storage(uid):
                 return _error("파일이 500 MB를 초과합니다", 413, "PDF_ADVANCED_FILE_TOO_LARGE")
             declared_total += size
             if declared_total > MAX_TOTAL_PDF_BYTES:
-                return _error("전체 파일 용량은 최대 500 MB까지 처리할 수 있습니다", 413, "PDF_ADVANCED_TOTAL_TOO_LARGE")
+                return _error("전체 파일 용량은 최대 800 MB까지 처리할 수 있습니다", 413, "PDF_ADVANCED_TOTAL_TOO_LARGE")
             blobs.append(blob)
 
         local_paths: list[Path] = []

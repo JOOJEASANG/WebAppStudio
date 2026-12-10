@@ -6,9 +6,9 @@
   if (!location.pathname.includes('pdf-editor')) return;
 
   const MAX_FILE_BYTES = 500 * 1024 * 1024;
-  const MAX_SESSION_FILE_BYTES = 200 * 1024 * 1024;
+  const MAX_SESSION_FILE_BYTES = 500 * 1024 * 1024;
   const MAX_WORKSPACE_TOTAL_BYTES = 800 * 1024 * 1024;
-  const MAX_SESSION_TOTAL_BYTES = 300 * 1024 * 1024;
+  const MAX_SESSION_TOTAL_BYTES = 800 * 1024 * 1024;
   const $ = (id) => document.getElementById(id);
 
   function currentFiles() {
@@ -81,8 +81,8 @@
     event.preventDefault();
     event.stopImmediatePropagation();
     const message = tooLarge
-      ? `“${tooLarge.name}” 파일은 200MB를 초과해 세션에 저장할 수 없습니다.`
-      : '저장 세션의 원본 PDF 전체 합계는 최대 300MB까지 가능합니다. 300MB를 넘는 N-UP 작업은 현재 브라우저 작업공간에서 편집·출력해 주세요.';
+      ? `“${tooLarge.name}” 파일은 500MB를 초과해 세션에 저장할 수 없습니다.`
+      : '저장 세션의 원본 PDF 전체 합계는 최대 800MB까지 가능합니다.';
     const status = $('sessionSaveStatus');
     if (status) { status.textContent = message; status.style.color = '#dc2626'; }
     else show(message);
@@ -102,7 +102,7 @@
     const note = document.createElement('div');
     note.id = 'pdfEditorTransferPolicyNote';
     note.style.cssText = 'margin-top:7px;padding:7px 9px;border:1px solid #dbe5ee;border-radius:8px;background:#f8fafc;color:#64748b;font-size:9px;line-height:1.45;font-weight:700';
-    note.textContent = '편집 작업공간: 파일당 500MB · 합계 800MB. 최종 PDF 생성은 합계 500MB, 편집 세션 저장은 파일당 200MB · 합계 300MB까지 지원합니다.';
+    note.textContent = '편집 작업공간: 파일당 500MB · 합계 800MB. 최종 PDF 생성 및 편집 세션 저장도 파일당 500MB · 합계 800MB까지 지원합니다.';
     zone.insertAdjacentElement('afterend', note);
     return true;
   }
