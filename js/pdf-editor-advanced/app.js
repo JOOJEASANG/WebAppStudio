@@ -28,6 +28,7 @@ let renderToken = 0;
 let renderTimer = 0;
 let activeGesture = null;
 let eraseGesture = null;
+let expandedWorkspace = true;
 const controlTransactions = new WeakSet();
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
@@ -125,6 +126,7 @@ async function refreshPreview() {
   if (!page) {
     $('emptyState').hidden = false;
     $('pageStage').hidden = true;
+    $('workspaceOverflowNotice').hidden = true;
     $('selectionLabel').textContent = 'PDF를 불러오면 편집 화면이 표시됩니다.';
     return;
   }
@@ -132,9 +134,15 @@ async function refreshPreview() {
   $('pageStage').hidden = false;
   $('selectionLabel').textContent = `${advancedState.pages.indexOf(page) + 1}페이지 · ${page.sourceName}`;
   try {
-    const layout = await renderSelectedPreview($('previewCanvas'));
+    const layout = await renderSelectedPreview($('previewCanvas'), {expanded:expandedWorkspace});
     if (token !== renderToken || !layout || layout.pageId !== selectedPage()?.id) return;
     positionEditFrame(layout);
+    const notice = $('workspaceOverflowNotice');
+    const labels = {left:'좌',right:'우',top:'상',bottom:'하'};
+    const excess = Object.entries(layout.overflow).filter(([,value])=>value > .01);
+    notice.hidden = !excess.length;
+    notice.textContent = excess.length ? '출력용지 초과: ' + excess.map(([side,value])=>`${labels[side]} ${value.toFixed(1)}mm`).join(' · ') + (expandedWorkspace ? ' (회색 영역은 인쇄되지 않습니다)' : ' (출력 결과 보기)') : '';
+    window.dispatchEvent(new CustomEvent('pdf-advanced-preview-rendered'));
   } catch (error) {
     console.error(error);
     setStatus(`미리보기 오류: ${error.message}`, 'error');
@@ -144,6 +152,7 @@ async function refreshPreview() {
 function positionEditFrame(layout) {
   const canvas = $('previewCanvas');
   const frame = $('editFrame');
+  frame.hidden = !expandedWorkspace;
   const scaleX = canvas.clientWidth / Math.max(1, canvas.width);
   const scaleY = canvas.clientHeight / Math.max(1, canvas.height);
   frame.style.left = `${layout.dest.x * scaleX}px`;
@@ -386,7 +395,7 @@ function moveGesture(event) {
 function endGesture(){activeGesture=null;}
 
 function startErase(event) {
-  if (!advancedState.eraseMode || !selectedPage() || !currentLayout()) return;
+  if (!expandedWorkspace || !advancedState.eraseMode || !selectedPage() || !currentLayout()) return;
   const point = backingPointFromClient($('previewCanvas'), event.clientX, event.clientY);
   const normalized = sourceNormalizedFromBacking(point); if (!normalized) return;
   const stageRect=$('pageStage').getBoundingClientRect();
@@ -448,6 +457,15 @@ function bindUi() {
   window.addEventListener('pointerup',event=>{endGesture();endErase(event);});
   $('previewCanvas').addEventListener('pointerdown',startErase);
 
+  const setWorkspaceMode = expanded => {
+    expandedWorkspace = expanded;
+    $('workspaceEditViewBtn').setAttribute('aria-pressed', String(expanded));
+    $('workspaceOutputViewBtn').setAttribute('aria-pressed', String(!expanded));
+    $('editFrame').hidden = !expanded;
+    scheduleRender();
+  };
+  $('workspaceEditViewBtn').addEventListener('click',()=>setWorkspaceMode(true));
+  $('workspaceOutputViewBtn').addEventListener('click',()=>setWorkspaceMode(false));
   $('zoomInBtn').addEventListener('click',()=>{advancedState.zoom=clamp(advancedState.zoom+.1,.5,2.5);$('zoomLabel').textContent=`${Math.round(advancedState.zoom*100)}%`;scheduleRender();});
   $('zoomOutBtn').addEventListener('click',()=>{advancedState.zoom=clamp(advancedState.zoom-.1,.5,2.5);$('zoomLabel').textContent=`${Math.round(advancedState.zoom*100)}%`;scheduleRender();});
   $('zoomFitBtn').addEventListener('click',()=>{advancedState.zoom=1;$('zoomLabel').textContent='맞춤';scheduleRender();});
