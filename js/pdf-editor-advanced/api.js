@@ -172,7 +172,7 @@ export async function processAdvancedPdf(files, settings, { signal, onStatus, on
   if (!user) throw new Error('로그인이 필요합니다.');
   if (!Array.isArray(files) || !files.length) throw new Error('처리할 PDF 파일이 없습니다.');
   const totalBytes = files.reduce((sum, file) => sum + Number(file.size || 0), 0);
-  if (totalBytes > 500 * 1024 * 1024) throw new Error('전체 PDF 용량은 500 MB 이하여야 합니다.');
+  if (totalBytes > 800 * 1024 * 1024) throw new Error('전체 PDF 용량은 800 MB 이하여야 합니다.');
   if (files.some(file => Number(file.size || 0) > 500 * 1024 * 1024)) throw new Error('PDF 한 파일은 500 MB 이하여야 합니다.');
   const token = await user.getIdToken(true);
   if (signal?.aborted) throw new DOMException('작업이 취소되었습니다.', 'AbortError');
