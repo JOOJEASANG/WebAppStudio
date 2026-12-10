@@ -78,7 +78,7 @@ def test_new_tools_have_user_guides_and_valid_javascript():
     ]
     for path in manual_paths:
         expected_date = ('2026-12-02' if path.endswith('pdf-suite.js')
-                         else '2026-12-02' if path.endswith('smart-print-layout.js')
+                         else '2026-12-10' if path.endswith('smart-print-layout.js')
                          else '2026-12-10')
         assert f"updated: '{expected_date}'" in read(path)
     assert "엑셀 명단 자동 출력" in read(manual_paths[0])
