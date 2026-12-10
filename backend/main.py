@@ -27,6 +27,7 @@ import routers.preflight as preflight_router
 from routers.admin_ai_usage import admin_ai_usage_bp
 from routers.pdf import pdf_bp
 from routers.pdf_advanced import pdf_advanced_bp
+from routers.pdf_smart_layout import pdf_smart_layout_bp
 from routers.pdf_large_security import pdf_large_security_bp
 from routers.pdf_tools import pdf_tools_bp
 from routers.pdf_utility import pdf_utility_bp
@@ -59,7 +60,7 @@ PDF_SESSION_COLLECTIONS = frozenset({
 })
 MIB = 1024 * 1024
 
-# Storage-backed PDF exports allow 500 MiB; persistent session rules remain separate.
+# PDF source limit: 500 MiB each, 800 MiB total for Storage-backed output.
 PDF_STORAGE_FILE_BYTES = 500 * MIB
 PDF_STORAGE_TOTAL_BYTES = 800 * MIB
 PDF_UTILITY_FILE_BYTES = 500 * MIB
@@ -88,6 +89,7 @@ flask_app.config["MAX_CONTENT_LENGTH"] = 25 * MIB
 flask_app.register_blueprint(admin_ai_usage_bp, url_prefix="/api/admin")
 flask_app.register_blueprint(pdf_bp, url_prefix="/api/pdf")
 flask_app.register_blueprint(pdf_advanced_bp, url_prefix="/api/pdf/advanced")
+flask_app.register_blueprint(pdf_smart_layout_bp, url_prefix="/api/pdf")
 flask_app.register_blueprint(pdf_tools_bp, url_prefix="/api/pdf-tools")
 flask_app.register_blueprint(pdf_utility_bp, url_prefix="/api/pdf-utility")
 flask_app.register_blueprint(pdf_large_security_bp, url_prefix="/api/pdf-utility")
