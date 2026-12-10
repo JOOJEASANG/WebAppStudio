@@ -74,19 +74,27 @@
     if(!user)throw new Error('로그인이 필요합니다.');
     const storage=await ensureStorage();
     const session=`security-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,8)}`;
-    const storagePath=`pdf_temp/${user.uid}/${session}/source.pdf`;
-    const ref=storage.ref(storagePath);
+    let storagePath=`pdf_temp/${user.uid}/${session}/source.pdf`;
+    let ref=storage.ref(storagePath);
     let uploaded=false;
     try{
       showStatus('대용량 PDF를 Storage 기반 암호 처리로 업로드하는 중입니다…');
-      if(typeof window._uploadStorageFile==='function'){
-        await window._uploadStorageFile(ref,file,{timeoutMs:30*60*1000});
-      }else{
-        await ref.put(file,{contentType:'application/pdf'});
+      try {
+        if(typeof window._uploadStorageFile==='function'){
+          await window._uploadStorageFile(ref,file,{timeoutMs:30*60*1000});
+        }else{
+          await ref.put(file,{contentType:'application/pdf'});
+        }
+      } catch(error) {
+        if(typeof window.recoverTemporaryPdfUpload!=='function')throw error;
+        storagePath=await window.recoverTemporaryPdfUpload(error,file,user);
+        ref=storage.ref(storagePath);
       }
       uploaded=true;
+      if(window.auth?.currentUser?.uid!==user.uid)throw new Error('로그인 계정이 변경되었습니다.');
       showStatus('업로드 완료 · 서버에서 PDF 암호 처리를 진행하고 있습니다…');
       const token=await user.getIdToken(true);
+      if(window.auth?.currentUser?.uid!==user.uid)throw new Error('로그인 계정이 변경되었습니다.');
       const controller=new AbortController();
       const timer=setTimeout(()=>controller.abort(),9*60*1000);
       let response;

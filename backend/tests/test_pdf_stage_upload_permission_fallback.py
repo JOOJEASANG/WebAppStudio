@@ -72,3 +72,20 @@ def test_client_only_falls_back_on_storage_permission_failure():
     assert "body: JSON.stringify({ size_bytes: file.size })" in source
     assert "body: file, signal, credentials: 'omit'" in source
     assert "storagePaths[storagePaths.length - 1] = actualPath" in source
+
+
+def test_preflight_staging_uses_only_new_owner_scoped_path(app):
+    client, bucket = app
+    response = client.post("/api/pdf/stage-upload", json={"size_bytes": 100, "prefix": "preflight_temp", "path": "other-user/private.pdf"}, headers={"Origin": ORIGIN})
+    assert response.status_code == 200
+    assert response.json["storage_path"].startswith("preflight_temp/approved-user/")
+    assert response.json["storage_path"].endswith("/source.pdf")
+    bucket.blob.assert_called_once_with(response.json["storage_path"])
+
+
+@pytest.mark.parametrize("prefix", ["pdf_sessions", "preflight_temp/other-user", "../pdf_temp", None, {}, []])
+def test_staging_rejects_non_temporary_prefix(app, prefix):
+    client, bucket = app
+    response = client.post("/api/pdf/stage-upload", json={"size_bytes": 100, "prefix": prefix}, headers={"Origin": ORIGIN})
+    assert response.status_code == 400
+    bucket.blob.assert_not_called()
