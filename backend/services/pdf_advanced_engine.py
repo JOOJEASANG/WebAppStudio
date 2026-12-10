@@ -178,7 +178,7 @@ def _render_page_content(
                     adjusted,
                     render_doc,
                     render_index,
-                    rotate=rotation,
+                    rotate=-rotation,
                     keep_proportion=True,
                     clip=clip,
                 )
