@@ -393,7 +393,7 @@
     try {
       const user = window.auth?.currentUser;
       if (!user) throw new Error('로그인이 필요합니다.');
-      const token = await user.getIdToken();
+      let token = await user.getIdToken(true);
       const cfg = settings();
       const form = new FormData();
       form.append('settings', JSON.stringify({
@@ -409,14 +409,16 @@
       const storage = window.firebase?.storage?.();
       if (!storage) throw new Error('원본 보관 서비스를 사용할 수 없습니다.');
       if (cachedOwner !== user.uid) { cachedSources.clear(); cachedOwner = user.uid; }
+      let response;
+      for (let attempt=0; attempt<2; attempt++) {
+      const fresh=attempt>0;
       const sessionId = window.crypto.randomUUID().replace(/-/g, '');
       const paths = [], newlyUploaded = [];
-      let response;
       try {
         for (let index = 0; index < files.length; index += 1) {
-          const savedPath = saved?.paths?.[index];
+          const savedPath = fresh ? null : saved?.paths?.[index];
           if (savedPath) { paths.push(savedPath); continue; }
-          const cached = cachedSources.get(files[index]);
+          const cached = fresh ? null : cachedSources.get(files[index]);
           if (cached?.uid === user.uid) { paths.push(cached.path); continue; }
           const path = `pdf_temp/${user.uid}/${sessionId}/${index}.pdf`;
           status(`새 원본 업로드 중... (${index + 1}/${files.length})`);
@@ -429,12 +431,15 @@
           mode:'cors',credentials:'omit',
           method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},
           body:JSON.stringify({settings:JSON.parse(form.get('settings')),storage_paths:paths,
-            source_session_doc:saved?.docId||null,retain_temp_sources:true}),
+            source_session_doc:fresh?null:(saved?.docId||null),retain_temp_sources:true}),
         });
         if (!response.ok) {
           if (response.status === 404) for (const [file,cached] of cachedSources)
             if (paths.includes(cached.path)) cachedSources.delete(file);
-          throw new Error('스마트 배치 원본 처리 실패 ('+response.status+')');
+          const body=await response.json().catch(()=>null);
+          const error=new Error(body?.detail||('스마트 배치 원본 처리 실패 ('+response.status+')'));
+          error.code=body?.code;error.status=response.status;
+          throw error;
         }
       } catch (error) {
         // Do not delete already committed session originals or earlier cached
@@ -442,7 +447,13 @@
         for (const [file,cached] of cachedSources)
           if (newlyUploaded.includes(cached.path)) cachedSources.delete(file);
         await Promise.allSettled(newlyUploaded.map(path => storage.ref(path).delete()));
+        if(!fresh && ((error.status===404 && error.code==='SMART_LAYOUT_FILE_NOT_FOUND') || (saved && error.status===403 && error.code==='SMART_LAYOUT_FORBIDDEN'))){
+          status('만료된 임시 원본을 다시 업로드해 PDF 저장을 재시도합니다.');
+          token=await user.getIdToken(true);continue;
+        }
         throw error;
+      }
+      break;
       }
       if (!response.ok) {
         let detail = `PDF 생성 실패 (${response.status})`;
@@ -452,10 +463,13 @@
       const type = response.headers.get('content-type') || '';
       if (type.includes('application/json')) {
         const result = await response.json();
-        if (!result.download_url) throw new Error('완성 PDF 다운로드 주소를 받지 못했습니다.');
-        const a = document.createElement('a'); a.href = result.download_url; a.download = result.filename || 'smart-print-layout.pdf'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove();
+        if (result.delivery!=='storage'||!result.download_url) throw new Error('완성 PDF 다운로드 주소를 받지 못했습니다.');
+        const remote=new URL(result.download_url);
+        if(remote.protocol!=='https:'||remote.username||remote.password||!(remote.hostname==='firebasestorage.googleapis.com'||remote.hostname==='storage.googleapis.com'||remote.hostname.endsWith('.storage.googleapis.com')))throw new Error('안전하지 않은 PDF 다운로드 주소입니다.');
+        const a = document.createElement('a'); a.href = remote.href; a.download = result.filename || 'smart-print-layout.pdf'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove();
       } else {
         const blob = await response.blob();
+        if(!blob.size)throw new Error('완성 PDF 파일이 비어 있습니다.');
         const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'smart-print-layout.pdf'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
       }
       status('출력용 PDF를 만들었습니다.', 'success');

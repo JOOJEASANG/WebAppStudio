@@ -219,10 +219,10 @@
           || JSON.stringify(stored.storagePaths) !== JSON.stringify(target.storagePaths))
           throw new Error('저장본이 다른 창에서 변경되었습니다. 다시 불러온 뒤 저장하세요.');
       }
-      if (!reused) await storage.ref(storagePath).put(currentSourceFile, {
+      if (!reused) await (window.uploadSessionSourceWithApproval || ((_path, _file, _metadata, upload) => upload()))(storagePath, currentSourceFile, { contentType: contentType }, async () => await storage.ref(storagePath).put(currentSourceFile, {
         contentType,
         customMetadata: { ownerUid: user.uid, purpose: 'print-checker-session-source', sessionId },
-      });
+      }));
       status.textContent = '검토 설정을 저장하는 중...';
       const pageCount = Math.max(1, Math.min(5000, Number(window.PrintChecker?.getState?.()?.pdfPageCount || 1)));
       const payload = {

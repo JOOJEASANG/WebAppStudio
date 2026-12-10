@@ -292,7 +292,7 @@
     if(!window.firebase.storage)throw new Error('대용량 임시 저장소를 초기화할 수 없습니다.');
     return window.firebase.storage();
   }
-  async function readDelivery(response){const type=response.headers.get('content-type')||'';if(!type.includes('application/json'))return response.blob();const data=await response.json();if(data?.delivery!=='storage'||!data.download_url)throw new Error(data?.detail||'완성 PDF 정보를 읽지 못했습니다.');const result=await fetch(data.download_url,{cache:'no-store'});if(!result.ok)throw new Error('완성 PDF를 내려받지 못했습니다.');const blob=await result.blob();if(data.storage_path){try{const st=await storage();await st.ref(data.storage_path).delete();}catch(error){console.warn('[tiling] result cleanup failed',error);}}return blob;}
+  async function readDelivery(response){const type=response.headers.get('content-type')||'';if(!type.includes('application/json')){const blob=await response.blob();if(!blob.size)throw new Error('완성 PDF 파일이 비어 있습니다.');return blob;}const data=await response.json();if(data?.delivery!=='storage'||!data.download_url)throw new Error(data?.detail||'완성 PDF 정보를 읽지 못했습니다.');const url=new URL(data.download_url);if(url.protocol!=='https:'||url.username||url.password||!(url.hostname==='firebasestorage.googleapis.com'||url.hostname==='storage.googleapis.com'||url.hostname.endsWith('.storage.googleapis.com')))throw new Error('안전하지 않은 PDF 다운로드 주소입니다.');return {...data,download_url:url.href};}
 
   async function requestTiling(pdfFile,params){
     const authToken=await token();
@@ -301,7 +301,7 @@
     try{setStatus('대용량 파일 임시 업로드 중...');await st.ref(storagePath).put(pdfFile,{contentType:'application/pdf'});const response=await fetch('/api/pdf-utility/tile-storage',{method:'POST',headers:{Authorization:`Bearer ${authToken}`,'Content-Type':'application/json'},body:JSON.stringify({storage_path:storagePath,filename:pdfFile.name,params})});if(!response.ok){const err=await response.json().catch(()=>null);throw new Error(err?.detail||`분할 출력 실패 (${response.status})`);}return readDelivery(response);}catch(error){try{await st.ref(storagePath).delete();}catch(_){}throw error;}
   }
 
-  function download(blob,name){const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
+  function download(blob,name){const remote=blob?.delivery==='storage';const url=remote?blob.download_url:URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=remote?(blob.filename||name):name;a.rel='noopener';document.body.appendChild(a);a.click();a.remove();if(!remote)setTimeout(()=>URL.revokeObjectURL(url),60000);}
 
   async function runTiling(){
     if(!sourceFile||!sourceInfo)return;setBusy(true,'분할 PDF 만드는 중...');setStatus('원본 실제 크기를 기준으로 분할 계산 중...');

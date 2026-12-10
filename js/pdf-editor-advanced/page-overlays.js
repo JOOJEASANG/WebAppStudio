@@ -1,5 +1,8 @@
 import { advancedState, selectedPage, checkpoint, emitStateChange } from './state.js';
 
+import { currentLayout } from './preview.js';
+import { paperPointsForPage } from './state.js';
+
 const $ = id => document.getElementById(id);
 const META_MARKER = '\n__PS_OVERLAYS_V1__=';
 const MAX_OVERLAYS_PER_PAGE = 20;
@@ -191,10 +194,13 @@ function ensureOverlayLayer() {
   }
   const stageRect = stage.getBoundingClientRect();
   const canvasRect = canvas.getBoundingClientRect();
-  layer.style.left = `${canvasRect.left - stageRect.left}px`;
-  layer.style.top = `${canvasRect.top - stageRect.top}px`;
-  layer.style.width = `${canvasRect.width}px`;
-  layer.style.height = `${canvasRect.height}px`;
+  const layout = currentLayout();
+  const paper = layout?.paper || {x:0,y:0,width:canvas.width,height:canvas.height};
+  const sx = canvasRect.width / Math.max(1,canvas.width), sy = canvasRect.height / Math.max(1,canvas.height);
+  layer.style.left = `${canvasRect.left - stageRect.left + paper.x*sx}px`;
+  layer.style.top = `${canvasRect.top - stageRect.top + paper.y*sy}px`;
+  layer.style.width = `${paper.width*sx}px`;
+  layer.style.height = `${paper.height*sy}px`;
   layer.hidden = canvasRect.width < 2 || canvasRect.height < 2 || !selectedPage();
   return layer;
 }
@@ -213,7 +219,7 @@ function renderOverlayLayer() {
   const overlays = ensurePageOverlays(page);
   if (!overlays.some(item => item.id === selectedOverlayId)) selectedOverlayId = null;
   layer.replaceChildren();
-  const pagePoints = outputPoints(page);
+  const pagePoints = paperPointsForPage(page);
   const layerWidth = Math.max(1, layer.clientWidth);
   for (const overlay of overlays) {
     const node = document.createElement('div');
@@ -361,8 +367,8 @@ async function handleImagePick(event) {
     if (totalImageChars() + result.dataUrl.length > MAX_IMAGE_DATA_CHARS) {
       throw new Error('삽입 이미지가 너무 많습니다. 편집저장과 속도 보호를 위해 이미지 총량을 줄여 주세요.');
     }
-    const canvas = $('previewCanvas');
-    const rect = canvas?.getBoundingClientRect();
+    const points = paperPointsForPage(page);
+    const rect = {width:points.width,height:points.height};
     const aspect = result.height / Math.max(1, result.width);
     const width = .28;
     const height = clamp(width * aspect * ((rect?.width || 1) / Math.max(1, rect?.height || 1)), .05, .42);
@@ -460,6 +466,7 @@ function bindGlobalEvents() {
   window.addEventListener('pointercancel', endOverlayGesture);
   window.addEventListener('resize', () => requestAnimationFrame(renderOverlayLayer));
   window.addEventListener('pdf-advanced-state-change', handleStateChange);
+  window.addEventListener('pdf-advanced-preview-rendered', renderOverlayLayer);
   $('pageList')?.addEventListener('click', () => { selectedOverlayId = null; setTimeout(renderOverlayLayer, 0); }, true);
   document.addEventListener('keydown', event => {
     if ((event.key !== 'Delete' && event.key !== 'Backspace') || !selectedOverlay()) return;

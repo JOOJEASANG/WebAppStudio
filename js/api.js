@@ -126,7 +126,7 @@ async function _fetchPdfResult(downloadUrl, { signal, attempts = 3 } = {}) {
 
 async function _readPdfDelivery(resp, { signal, browserDownload = false } = {}) {
   const contentType = resp.headers.get('content-type') || '';
-  if (!contentType.includes('application/json')) return resp.blob();
+  if (!contentType.includes('application/json')) { const blob=await resp.blob(); if(!blob.size)throw new Error('완성 PDF 파일이 비어 있습니다.'); return blob; }
   const delivery = await resp.json();
   if (delivery?.delivery !== 'storage' || !delivery.download_url) {
     throw new Error('PDF 다운로드 정보가 올바르지 않습니다.');
@@ -139,6 +139,7 @@ async function _readPdfDelivery(resp, { signal, browserDownload = false } = {}) 
   }
   const resultResp = await _fetchPdfResult(delivery.download_url, { signal });
   const blob = await resultResp.blob();
+  if (!blob.size) throw new Error('완성 PDF 파일이 비어 있습니다.');
   if (delivery.storage_path) {
     try {
       const st = await _ensureStorage();

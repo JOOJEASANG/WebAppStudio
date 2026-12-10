@@ -125,6 +125,10 @@ function ensureUi() {
 }
 
 function captureState() {
+  // Synchronize actual overlay objects before serializing legacy metadata.
+  for (const page of advancedState.pages) {
+    if (Array.isArray(page.overlays)) window.PdfAdvancedPageOverlays?.persistPageMetadata?.(page);
+  }
   const selectedIndex = Math.max(0, advancedState.pages.findIndex(page => page.id === advancedState.selectedId));
   return {
     format: SESSION_FORMAT,
@@ -160,7 +164,7 @@ function validateSave(files, state) {
   if (!window.auth?.currentUser) throw new Error('로그인이 필요합니다.');
   if (!files.length) throw new Error('저장할 PDF가 없습니다.');
   if (files.length > MAX_FILES) throw new Error(`원본 PDF는 최대 ${MAX_FILES}개까지 저장할 수 있습니다.`);
-  if (files.some(file => Number(file.size || 0) > MAX_FILE_BYTES)) throw new Error('PDF 한 파일은 최대 500MB까지 저장할 수 있습니다.');
+  if (files.some(file => Number(file.size || 0) <= 0 || Number(file.size || 0) > MAX_FILE_BYTES)) throw new Error('PDF 한 파일은 최대 500MB까지 저장할 수 있습니다.');
   const bytes = totalBytes(files);
   if (bytes > MAX_TOTAL_BYTES) throw new Error('원본 PDF 전체 합계는 최대 800MB까지 저장할 수 있습니다.');
   if (!state.pages.length) throw new Error('저장할 편집 페이지가 없습니다.');
@@ -170,7 +174,7 @@ function validateSave(files, state) {
   }
   const serialized = JSON.stringify(state);
   const stateBytes = utf8Bytes(serialized);
-  if (stateBytes > MAX_STATE_BYTES) throw new Error('편집 내용이 너무 커서 저장할 수 없습니다. 부분 지우기 영역 수를 줄여 주세요.');
+  if (stateBytes > MAX_STATE_BYTES) throw new Error('편집 내용이 너무 커서 저장할 수 없습니다. 삽입 이미지 또는 부분 지우기 영역 수를 줄이거나 작업을 나누어 저장해 주세요.');
   return { bytes, serialized, stateBytes };
 }
 
@@ -241,10 +245,10 @@ async function saveCurrentSession(mode = 'new') {
       const path = `pdf_sessions/${user.uid}/${sessionId}/src_${index}.pdf`;
       storagePaths.push(path);
       uploadedPaths.push(path);
-      await storage.ref(path).put(files[index], {
+      await (window.uploadSessionSourceWithApproval || ((_path, _file, _metadata, upload) => upload()))(path, files[index], { contentType: 'application/pdf' }, async () => await storage.ref(path).put(files[index], {
         contentType: 'application/pdf',
         customMetadata: { ownerUid: user.uid, purpose: 'pdf-session-source', sessionId },
-      });
+      }));
     }
     status.textContent = '편집 상태 저장 중...';
     const payload = {
