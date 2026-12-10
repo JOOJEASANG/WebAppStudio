@@ -25,33 +25,44 @@
   let sourceInfo=null;
   let libsPromise=null;
 
+  // Use the same CSP-approved CDN as the other PDF tools. A failed load
+  // must not permanently poison the modal's promise for the entire tab.
+  const scriptLoads = new Map();
   function loadScript(src,globalName){
     if(window[globalName])return Promise.resolve(window[globalName]);
-    return new Promise((resolve,reject)=>{
-      const key=`script[data-large-output-src="${src}"]`;
-      const existing=document.querySelector(key);
-      if(existing){
-        existing.addEventListener('load',()=>resolve(window[globalName]),{once:true});
-        existing.addEventListener('error',()=>reject(new Error('필요한 PDF 라이브러리를 불러오지 못했습니다.')),{once:true});
-        return;
-      }
+    if(scriptLoads.has(src))return scriptLoads.get(src);
+    const pending=new Promise((resolve,reject)=>{
       const script=document.createElement('script');
       script.src=src;script.async=true;script.dataset.largeOutputSrc=src;
-      script.onload=()=>window[globalName]?resolve(window[globalName]):reject(new Error('PDF 라이브러리 초기화에 실패했습니다.'));
-      script.onerror=()=>reject(new Error('필요한 PDF 라이브러리를 불러오지 못했습니다.'));
+      const fail=message=>{clearTimeout(timer);script.remove();reject(new Error(message));};
+      const timer=setTimeout(()=>fail('PDF 라이브러리 연결 시간이 초과되었습니다. 다시 시도해 주세요.'),20000);
+      script.onload=()=>{
+        clearTimeout(timer);
+        if(window[globalName])resolve(window[globalName]);
+        else fail('PDF 라이브러리 초기화에 실패했습니다.');
+      };
+      script.onerror=()=>fail('필요한 PDF 라이브러리를 불러오지 못했습니다. 다시 시도해 주세요.');
       document.head.appendChild(script);
     });
+    const tracked=pending.finally(()=>scriptLoads.delete(src));
+    scriptLoads.set(src,tracked);
+    return tracked;
   }
 
   function libraries(){
     if(libsPromise)return libsPromise;
     libsPromise=Promise.all([
-      loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js','pdfjsLib'),
-      loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js','PDFLib')
+      loadScript('https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js','pdfjsLib'),
+      loadScript('https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js','PDFLib')
     ]).then(([pdfjs,pdfLib])=>{
-      pdfjs.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      // Respect another active tool's PDF.js version and configured worker.
+      if(!pdfjs.GlobalWorkerOptions.workerSrc){
+        const version=String(pdfjs.version||'3.11.174');
+        if(!/^[0-9]+\.[0-9]+\.[0-9]+$/.test(version))throw new Error('PDF 라이브러리 버전을 확인하지 못했습니다.');
+        pdfjs.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@'+version+'/build/pdf.worker.min.js';
+      }
       return {pdfjs,pdfLib};
-    });
+    }).catch(error=>{libsPromise=null;throw error;});
     return libsPromise;
   }
 

@@ -60,10 +60,10 @@ def test_both_sidebars_keep_functions_and_reveal_only_necessary_options():
     browser = read("tests/browser/pdf-two-sidebars-workflow-smoke.html")
     assert '<details id="pdfActualSizeDisclosure"' in html
     for marker in (
-        "const defaultSections=new Set(['upload','paper','nup','output']);",
+        "const defaultSections=new Set(['upload','nup','paper','output']);",
         "function organizeWorkspace(){",
         "function organizeRightSidebar(){",
-        "paper.compareDocumentPosition(nup)",
+        "nup.compareDocumentPosition(paper)",
         "section.classList.toggle('pdf-ui-closed',!isOpen);",
         "head.setAttribute('aria-expanded',String(isOpen));",
         "event.type==='keydown'",

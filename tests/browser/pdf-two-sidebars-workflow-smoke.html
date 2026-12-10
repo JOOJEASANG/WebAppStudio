@@ -35,7 +35,7 @@
     await sleep(170);
     const left=byId('left'),right=byId('pageSidebar');
     const ids=[...left.querySelectorAll(':scope>.sec')].map(section=>section.id);
-    if(ids.indexOf('paperSec')>ids.indexOf('nupSec'))fail('paper options did not precede N-up');
+    if(ids.indexOf('nupSec')>ids.indexOf('paperSec'))fail('N-up did not precede paper options');
     if(byId('editSec').classList.contains('pdf-ui-closed')!==true)fail('optional document display should start closed');
     if(getComputedStyle(byId('sb-edit')).display!=='none')fail('optional document options are not actually collapsed');
     const editHead=byId('editSec').querySelector('.sec-head');

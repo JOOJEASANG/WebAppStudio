@@ -220,3 +220,24 @@ def test_custom_paper_rejects_invalid_dimensions():
     import pytest
     with pytest.raises(ValueError,match="50~2,000"):
         tile_pdf_bytes(_pdf(100,100),paper_size="CUSTOM",paper_width_mm=0,paper_height_mm=457)
+
+
+def test_tiling_loader_uses_allowed_cdn_and_can_retry():
+    import json
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2]
+    script = (root / "js/pdf-large-output-tiling.js").read_text(encoding="utf-8")
+    hosting = json.loads((root / "firebase.json").read_text(encoding="utf-8"))["hosting"]
+    csp = next(header["value"] for entry in hosting["headers"] for header in entry["headers"]
+               if header["key"] == "Content-Security-Policy")
+    directives = {part.strip().split()[0]: part.strip().split()[1:]
+                  for part in csp.split(";") if part.strip()}
+    for name in ("script-src", "worker-src", "connect-src"):
+        assert "https://cdn.jsdelivr.net" in directives[name]
+    assert "cdnjs.cloudflare.com" not in script
+    assert "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" in script
+    assert "https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js" in script
+    assert "script.remove();reject(" in script
+    assert "scriptLoads.delete(src)" in script
+    assert "libsPromise=null;throw error" in script
+    assert "if(!pdfjs.GlobalWorkerOptions.workerSrc)" in script
