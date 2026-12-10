@@ -118,7 +118,14 @@ async function storageProcess(files, settings, token, signal, onStatus, onProgre
       } catch (error) {
         if (error?.code !== 'storage/unauthorized') throw error;
         onStatus?.('서버 승인 업로드 방식으로 다시 시도합니다.');
-        actualPath = await uploadAuthorized(files[index], user, token, signal);
+        try {
+          actualPath = await uploadAuthorized(files[index], user, token, signal);
+        } catch (stageError) {
+          if (signal?.aborted || stageError?.name === 'AbortError') throw stageError;
+          const failure = new Error(stageError?.message || '서버 승인 업로드 실패', {cause:stageError});
+          failure.code = 'PDF_ADVANCED_STAGE_UPLOAD_FAILED';
+          throw failure;
+        }
         paths[paths.length - 1] = actualPath;
         newlyUploaded.push(actualPath);
       }
@@ -184,7 +191,7 @@ export async function processAdvancedPdf(files, settings, { signal, onStatus, on
         if (signal?.aborted || retryError?.name === 'AbortError' || totalBytes > 20 * 1024 * 1024) throw retryError;
         blob = await directProcess(files, settings, token, signal);
       }
-    } else if (totalBytes <= 20 * 1024 * 1024 && error?.code === 'storage/unauthorized') {
+    } else if (totalBytes <= 20 * 1024 * 1024 && ['storage/unauthorized', 'PDF_ADVANCED_STAGE_UPLOAD_FAILED'].includes(error?.code)) {
       onStatus?.('직접 업로드 방식으로 PDF 저장을 재시도합니다.');
       blob = await directProcess(files, settings, token, signal);
     } else { throw error; }
