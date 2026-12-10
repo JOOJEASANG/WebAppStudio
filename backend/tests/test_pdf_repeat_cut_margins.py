@@ -87,3 +87,12 @@ def test_repeat_invalid_individual_cut_margins_are_rejected():
     with pytest.raises(ValueError, match="개별 재단 영역"):
         _build_page_layout(4, 210 * MM, 297 * MM, (80*MM, 80*MM, 10*MM, 14*MM),
                            0, repeat_cell_overlays=True)
+
+
+def test_repeat_actual_size_checks_every_active_output_sheet():
+    import subprocess
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2]
+    result = subprocess.run(['node', 'backend/tests/pdf_repeat_actual_size_behavior.cjs'],
+                            cwd=root, capture_output=True, text=True, check=False)
+    assert result.returncode == 0, result.stdout + result.stderr

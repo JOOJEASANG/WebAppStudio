@@ -1729,14 +1729,33 @@ function getActualSizeFit() {
   const spine = isBookletLayoutActive(nup);
   const repeating = !!window.PdfEditorNupRepeat?.enabled?.();
   const margins = window.PdfEditorLayoutExport?.marginValues?.() || {left:mh,right:mh,top:mv,bottom:mv};
+  if (repeating && !spine) {
+    // One active source page becomes one repeated output sheet. Match the
+    // renderer's per-sheet numbering reserve and per-source margin overrides.
+    const active = parsedPages.filter(page => !page.excluded);
+    const sources = active.length ? active : [null];
+    const api = window.PdfEditorLayoutExport;
+    let cellW = Infinity, cellH = Infinity;
+    let fits = true, fits0 = true, fits90 = true;
+    for (let i = 0; i < sources.length; i++) {
+      const base = api?.layoutMargins?.(i) || margins;
+      const final = api?.pageCellMargins?.(sources[i], base) || base;
+      const w = pw / cols - final.left - final.right;
+      const h = ph / rows - final.top - final.bottom;
+      const valid = pw / cols - base.left - base.right > 1
+        && ph / rows - base.top - base.bottom > 1 && w > 25.4 / 72 && h > 25.4 / 72;
+      const normal = valid && size.widthMm <= w + 0.05 && size.heightMm <= h + 0.05;
+      const rotated = valid && size.heightMm <= w + 0.05 && size.widthMm <= h + 0.05;
+      cellW = Math.min(cellW, w); cellH = Math.min(cellH, h);
+      fits0 = fits0 && normal; fits90 = fits90 && rotated;
+      fits = fits && (normal || rotated);
+    }
+    return {fits, fits0, fits90, cellW, cellH, ...size};
+  }
   const cellW = spine
     ? Math.min(pw / 2 - margins.left, pw / 2 - margins.right)
-    : repeating
-    ? pw / cols - margins.left - margins.right
     : (pw - margins.left - margins.right - gp * (cols - 1)) / cols;
-  const cellH = repeating
-    ? ph / rows - margins.top - margins.bottom
-    : (ph - margins.top - margins.bottom - gp * (rows - 1)) / rows;
+  const cellH = (ph - margins.top - margins.bottom - gp * (rows - 1)) / rows;
   const fits0 = size.widthMm <= cellW + 0.05 && size.heightMm <= cellH + 0.05;
   const fits90 = size.heightMm <= cellW + 0.05 && size.widthMm <= cellH + 0.05;
   return { fits: fits0 || fits90, fits0, fits90, cellW, cellH, ...size };
@@ -1898,7 +1917,7 @@ function updateActualSizeUi() {
   const fit = getActualSizeFit();
   if (!fit) return;
   if (fit.fits) {
-    warning.textContent = `한 면 실제 ${fit.widthMm}×${fit.heightMm}mm · ${fit.cellW.toFixed(1)}×${fit.cellH.toFixed(1)}mm 배치 영역에 들어갑니다. ${booklet ? '접지선 밀착 · 용지 크기와 남는 여백 그대로 저장.' : ''}`;
+    warning.textContent = `한 면 실제 ${fit.widthMm}×${fit.heightMm}mm · ${fit.cellW.toFixed(1)}×${fit.cellH.toFixed(1)}mm 배치 영역 기준 검사를 통과했습니다. ${booklet ? '접지선 밀착 · 용지 크기와 남는 여백 그대로 저장.' : ''}`;
     warning.style.color = '#047857';
   } else {
     warning.textContent = `실제 ${fit.widthMm}×${fit.heightMm}mm가 현재 배치 칸 ${fit.cellW.toFixed(1)}×${fit.cellH.toFixed(1)}mm보다 큽니다. 용지를 키우거나 여백·간격을 줄여 주세요.`;
