@@ -24,3 +24,8 @@ def test_advanced_pdf_save_action_exposes_manual_retry():
     assert "link.click()" in app
     assert "URL.revokeObjectURL(url)" in app
     assert "5 * 60 * 1000" in app
+
+
+def test_utility_and_tiling_native_storage_delivery():
+    result = subprocess.run(["node", "--test", str(ROOT / "tests" / "pdf-storage-native-delivery.test.mjs")], capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
