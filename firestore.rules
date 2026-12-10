@@ -135,7 +135,7 @@ service cloud.firestore {
         && request.resource.data.pageCount <= 5000
         && request.resource.data.totalBytes is int
         && request.resource.data.totalBytes > 0
-        && request.resource.data.totalBytes <= 314572800
+        && request.resource.data.totalBytes <= 838860800
         && request.resource.data.state is string
         && request.resource.data.state.size() > 0
         && request.resource.data.state.size() <= 900000
