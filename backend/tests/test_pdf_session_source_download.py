@@ -24,7 +24,7 @@ class Firestore:
         self.document_value = document
 
     def collection(self, key):
-        assert key in ("users", "pdf_sessions")
+        assert key in ("users", "pdf_sessions", "pdf_advanced_sessions", "pdf_smart_layout_sessions", "print_checker_sessions")
         return self
 
     def document(self, key):
@@ -150,3 +150,40 @@ def test_loader_contract_uses_same_origin_fallback_and_preserves_prior_work():
         "parsedPages = prevParsedPages",
     ):
         assert snippet in source
+
+
+@pytest.mark.parametrize("collection,path", [
+    ("pdf_advanced_sessions", "pdf_sessions/test-user/session_1234/src_0.pdf"),
+    ("pdf_smart_layout_sessions", "pdf_sessions/test-user/session_1234/src_0.pdf"),
+    ("print_checker_sessions", "print_checker_sessions/test-user/session_1234/source.png"),
+])
+def test_all_saved_source_collections_are_owner_scoped(env, collection, path):
+    client, state, _, bucket, body = env
+    state["storagePaths"] = [path]
+    query = {"collection":collection,"session":"goodDoc123","index":"0","offset":"0","source_path":path}
+    response = client.get("/api/pdf/session-source", query_string=query)
+    assert response.status_code == 200
+    assert response.data == body[:4*1024*1024]
+    bucket.asked_paths.clear()
+    state["storagePaths"] = [path.replace("test-user", "other-user")]
+    assert client.get("/api/pdf/session-source", query_string=query).status_code == 403
+    assert not bucket.asked_paths
+
+
+def test_unknown_collection_and_concurrent_source_change_are_rejected(env):
+    client, _, _, bucket, _ = env
+    url = "/api/pdf/session-source?session=goodDoc123&index=0&offset=0"
+    assert client.get(url + "&collection=ai_design_gallery").status_code == 400
+    assert client.get(url + "&source_path=pdf_sessions/test-user/other_rev/src_0.pdf").status_code == 409
+    assert not bucket.asked_paths
+
+
+def test_other_programs_use_shared_chunk_fallback():
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2]
+    for collection, path in (
+        ("pdf_advanced_sessions","js/pdf-editor-advanced/session-persistence.js"),
+        ("pdf_smart_layout_sessions","js/smart-print-layout/session-persistence.js"),
+        ("print_checker_sessions","js/print-checker/session-persistence.js"),
+    ):
+        assert f"downloadOwnedSessionSource('{collection}'" in (root/path).read_text(encoding="utf-8")

@@ -372,10 +372,18 @@
     setBusy(true);
     try {
       const storage = await ensureStorageApi();
-      const url = await storage.ref(pathValue).getDownloadURL();
-      const response = await fetch(url);
-      if (!response.ok) throw new Error(`원본 파일 다운로드 실패 (${response.status})`);
-      const blob = await response.blob();
+      let blob;
+      try {
+        const url = await storage.ref(pathValue).getDownloadURL();
+        const response = await fetch(url, {cache:'no-store'});
+        if (!response.ok) throw new Error(`원본 파일 다운로드 실패 (${response.status})`);
+        blob = await response.blob();
+      } catch (error) {
+        if (typeof window.downloadOwnedSessionSource !== 'function') throw error;
+        const mime = normalizedContentType(null, extensionFor({name:pathValue,type:saved.sourceType}) || 'pdf');
+        blob = await window.downloadOwnedSessionSource('print_checker_sessions', docId, 0, pathValue, mime);
+      }
+      if (!blob.size || blob.size > MAX_FILE_BYTES) throw new Error('저장 원본 파일 용량이 올바르지 않습니다.');
       const extension = extensionFor({ name: pathValue, type: saved.sourceType || blob.type });
       const filename = String(saved.sourceName || `saved-source.${extension || 'pdf'}`).replace(/[\\/:*?"<>|]/g, '_');
       const type = saved.sourceType || normalizedContentType(null, extension || 'pdf');
