@@ -26,7 +26,8 @@ export async function readDelivery(response) {
   let url;
   try { url = new URL(delivery.download_url); }
   catch (_) { throw new Error('완성 PDF 다운로드 주소가 올바르지 않습니다.'); }
-  if (url.protocol !== 'https:') throw new Error('안전한 PDF 다운로드 주소가 아닙니다.');
+  const allowedHost = url.hostname === 'firebasestorage.googleapis.com' || url.hostname === 'storage.googleapis.com' || url.hostname.endsWith('.storage.googleapis.com');
+  if (url.protocol !== 'https:' || !allowedHost || url.username || url.password) throw new Error('안전한 PDF 다운로드 주소가 아닙니다.');
   return { delivery: 'storage', download_url: url.href,
     filename: String(delivery.filename || 'advanced-edited.pdf'),
     expires_at: String(delivery.expires_at || '') };
@@ -63,7 +64,7 @@ function uploadFile(ref, file, signal, onProgress) {
 const reusableInputs = new Map();
 let reusableOwner = '';
 
-async function storageProcess(files, settings, token, signal, onStatus, onProgress) {
+async function storageProcess(files, settings, token, signal, onStatus, onProgress, forceFresh = false) {
   const user = auth.currentUser;
   if (!user) throw new Error('로그인이 필요합니다.');
   const storage = firebase.storage();
@@ -71,7 +72,7 @@ async function storageProcess(files, settings, token, signal, onStatus, onProgre
     reusableInputs.clear();
     reusableOwner = user.uid;
   }
-  const saved = window.PdfAdvancedSessionPersistence?.reusableSourcePaths?.(files);
+  const saved = forceFresh ? null : window.PdfAdvancedSessionPersistence?.reusableSourcePaths?.(files);
   const session = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2,7)}`;
   const paths = [];
   const newlyUploaded = [];
@@ -81,7 +82,7 @@ async function storageProcess(files, settings, token, signal, onStatus, onProgre
       if (signal?.aborted) throw new DOMException('작업이 취소되었습니다.', 'AbortError');
       const savedPath = saved?.paths?.[index];
       if (savedPath) { paths.push(savedPath); continue; }
-      const cached = reusableInputs.get(files[index]);
+      const cached = forceFresh ? null : reusableInputs.get(files[index]);
       if (cached?.uid === user.uid) { paths.push(cached.path); continue; }
       onStatus?.(`새 원본 PDF 업로드 중... (${index + 1}/${files.length})`);
       const path = `pdf_temp/${user.uid}/${session}/${index}.pdf`;
@@ -102,7 +103,13 @@ async function storageProcess(files, settings, token, signal, onStatus, onProgre
         source_session_doc: saved?.docId || null }),
       signal,
     });
-    if (!response.ok) throw new Error(await readApiError(response, `서버 오류 (${response.status})`));
+    if (!response.ok) {
+      const detail = await response.clone().json().catch(()=>null);
+      const error = new Error(await readApiError(response, `서버 오류 (${response.status})`));
+      error.code = detail?.code;
+      error.status = response.status;
+      throw error;
+    }
     onProgress?.(92);
     const output = await readDelivery(response);
     success = true;
@@ -135,7 +142,14 @@ export async function processAdvancedPdf(files, settings, { signal, onStatus, on
 
   // The browser retains unchanged inputs while the tab stays open. Sending
   // only settings for subsequent exports avoids uploading full PDFs again.
-  const blob = await storageProcess(files, settings, token, signal, onStatus, onProgress);
+  let blob;
+  try {
+    blob = await storageProcess(files, settings, token, signal, onStatus, onProgress);
+  } catch (error) {
+    if (signal?.aborted || error?.status !== 404 || error?.code !== 'PDF_ADVANCED_STORAGE_NOT_FOUND') throw error;
+    onStatus?.('만료된 임시 원본을 다시 업로드해 PDF 저장을 재시도합니다.');
+    blob = await storageProcess(files, settings, await user.getIdToken(true), signal, onStatus, onProgress, true);
+  }
   onProgress?.(100);
   return blob;
 }

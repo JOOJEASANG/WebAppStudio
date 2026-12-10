@@ -2064,7 +2064,7 @@
         :spec.coverMode==='back'?'back-cover-'+spec.trimW+'x'+spec.trimH
         :spec.coverMode==='frontBack'?'front-back-covers-'+spec.trimW+'x'+spec.trimH
         :'cover-'+spec.trimW+'x'+spec.trimH+'-spine-'+spec.spine+'mm';
-      a.href=url;a.download=baseName+(vector?'-vector-rgb.pdf':'-300dpi-rgb.pdf');a.click();setTimeout(()=>URL.revokeObjectURL(url),4000);
+      a.href=url;a.download=baseName+(vector?'-vector-rgb.pdf':'-300dpi-rgb.pdf');document.body.appendChild(a);try{a.click();}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
       const savedText=spec.coverMode==='front'?'앞표지 실제 규격의 인쇄용 PDF로 저장했습니다.'
         :spec.coverMode==='back'?'뒷표지 실제 규격의 인쇄용 PDF로 저장했습니다.'
         :spec.coverMode==='frontBack'?'앞·뒤표지 동시 작업 규격의 인쇄용 PDF로 저장했습니다.'

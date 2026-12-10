@@ -46,3 +46,10 @@ test('advanced PDF rejects unsafe or absent storage result URLs', async () => {
   });
   await assert.rejects(() => readDelivery(missing), /다운로드 정보가 올바르지/);
 });
+
+
+test('advanced PDF rejects unrelated HTTPS origins and empty binary results', async () => {
+  const response = new Response(JSON.stringify({delivery:'storage',download_url:'https://example.com/file.pdf'}),{headers:{'content-type':'application/json'}});
+  await assert.rejects(()=>readDelivery(response),/안전한 PDF 다운로드 주소/);
+  await assert.rejects(()=>readDelivery(new Response(new Blob([]),{headers:{'content-type':'application/pdf'}})),/비어 있습니다/);
+});
