@@ -40,7 +40,7 @@ def test_all_workflow_ids_are_unique_and_files_stay_upload_first():
                      "saveBtn","pageSelect","helpBtn","resetBtn","helpGuide"):
         assert required in ids
     assert 'id="generateBtn"' not in page
-    assert '/js/design-bleed-enhancer.js?v=20261124-1' in page
+    assert '/js/design-bleed-enhancer.js?v=20261210-1' in page
     assert '/css/design-bleed-enhancer.css?v=20261124-1' in page
 
 
@@ -95,3 +95,10 @@ def test_larger_zoomable_canvas_and_real_bleed_proof_are_accessible():
     assert "안내선 표시" in manual
     assert "90도" in manual
     assert "시작·25%·가운데·75%·끝" in manual
+
+
+def test_concurrent_design_bleed_operations_do_not_replace_new_work():
+    import subprocess
+    result = subprocess.run(['node', 'backend/tests/design_bleed_operation_guard.cjs'],
+                            cwd=ROOT, capture_output=True, text=True, check=False)
+    assert result.returncode == 0, result.stdout + result.stderr

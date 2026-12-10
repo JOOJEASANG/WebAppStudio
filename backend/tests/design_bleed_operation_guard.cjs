@@ -1,0 +1,53 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const source = fs.readFileSync('js/design-bleed-enhancer.js','utf8');
+const nodes = new Map();
+const node = id => {
+  if(!nodes.has(id))nodes.set(id,{value:'',checked:false,disabled:false,hidden:false,textContent:'',className:'',
+    style:{},dataset:{},classList:{toggle(){}},setAttribute(){},replaceChildren(){},appendChild(){}});
+  return nodes.get(id);
+};
+const ctx = {console,Uint8Array,document:{getElementById:node,querySelectorAll:()=>[],createElement:()=>({})}};
+ctx.window=ctx;
+vm.createContext(ctx);
+const boundary=source.lastIndexOf('  setup();');
+assert.ok(boundary>0);
+vm.runInContext(source.slice(0,boundary)+
+  "  window.testApi={state,receiveFile,reset,invalidateResult,processFile,setDraw:fn=>{drawPreviews=fn;},setRequest:fn=>{requestBleed=fn;}};\n})();",ctx);
+const api=ctx.testApi;
+api.setDraw(async()=>{});
+const pending=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {promise,resolve};};
+const tick=async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
+const page={getViewport:()=>({width:595,height:842})};
+const fakeDoc=(getPage=async()=>page,n=1)=>({numPages:n,getPage,destroyed:false,async destroy(){this.destroyed=true;}});
+const file=name=>({name,size:8,arrayBuffer:async()=>new ArrayBuffer(8)});
+(async()=>{
+  const oldPage=pending(),oldDoc=fakeDoc(()=>oldPage.promise),freshDoc=fakeDoc();
+  let next=[oldDoc,freshDoc];
+  ctx.pdfjsLib={GlobalWorkerOptions:{},getDocument:()=>({promise:Promise.resolve(next.shift())})};
+  const a=api.receiveFile(file('old.pdf'));await tick();
+  const b=api.receiveFile(file('new.pdf'));await b;
+  oldPage.resolve(page);await a;
+  assert.equal(api.state.file.name,'new.pdf');assert.equal(api.state.sourcePdf,freshDoc);
+  assert.equal(oldDoc.destroyed,true);assert.equal(api.state.loading,false);
+  const delayed=pending(),third=fakeDoc(()=>delayed.promise);next=[third];
+  const c=api.receiveFile(file('settings.pdf'));await tick();api.invalidateResult();
+  delayed.resolve(page);await c;assert.equal(api.state.sourcePdf,third);
+  const oversized=fakeDoc(async()=>page,81);next=[oversized];
+  await api.receiveFile(file('too-many.pdf'));
+  assert.equal(api.state.file,null);assert.equal(oversized.destroyed,true);assert.equal(node('processBtn').disabled,true);
+  next=[fakeDoc()];await api.receiveFile(file('process-old.pdf'));
+  const previous=pending();api.setRequest(()=>previous.promise);
+  const first=api.processFile();await tick();
+  next=[fakeDoc()];await api.receiveFile(file('process-new.pdf'));
+  const current=pending();api.setRequest(()=>current.promise);
+  const second=api.processFile();await tick();
+  assert.equal(api.state.preparing,true);
+  previous.resolve({arrayBuffer:async()=>new ArrayBuffer(8)});await first;
+  assert.equal(api.state.preparing,true,'stale operation cleared current busy state');
+  const result=fakeDoc();next=[result];
+  const blob={arrayBuffer:async()=>new ArrayBuffer(8)};current.resolve(blob);await second;
+  assert.equal(api.state.resultBlob,blob);assert.equal(api.state.resultPdf,result);assert.equal(api.state.preparing,false);
+  console.log('design bleed operation guard passed');
+})().catch(error=>{console.error(error);process.exitCode=1;});

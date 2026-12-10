@@ -16,7 +16,7 @@
   const state = {
     file:null, sourcePdf:null, sourceImage:null, originalSize:null,
     resultPdf:null, resultBlob:null, pages:0, loading:false, preparing:false,
-    actionId:0, renderQueue:Promise.resolve(), resultSettings:null,
+    actionId:0, sourceEpoch:0, processingTicket:null, renderQueue:Promise.resolve(), resultSettings:null,
     originalDpi:null, edgeSide:'top'
   };
 
@@ -113,6 +113,8 @@
   }
   function reset() {
     state.actionId+=1;
+    state.sourceEpoch+=1;
+    state.processingTicket=null;
     state.file=null;
     state.originalSize=null;
     state.originalDpi=null;
@@ -166,22 +168,29 @@
     if(!file) return;
     if(!ALLOWED.test(file.name||'')) return status('PDF, JPG, PNG, WEBP 파일만 지원합니다.','error');
     if(!file.size||file.size>MAX_BYTES) return status('파일 크기는 100MB 이하로 올려주세요.','error');
-    reset();state.file=file;state.loading=true;ready();const ticket=state.actionId;
+    reset();state.file=file;state.loading=true;ready();const ticket=state.sourceEpoch;
+    const current=()=>ticket===state.sourceEpoch&&state.file===file;
+    let pendingDoc=null;
     status('원본 크기와 페이지를 확인하는 중입니다.');
     try {
       if (isPdf(file)) {
         const lib=ensurePdfJs();
-        const doc=await lib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
-        if(ticket!==state.actionId){await destroy(doc);return;}
+        const bytes=new Uint8Array(await file.arrayBuffer());
+        if(!current())return;
+        const doc=await lib.getDocument({data:bytes,isEvalSupported:false}).promise;
+        pendingDoc=doc;
+        if(!current())return;
+        if(doc.numPages<1||doc.numPages>80)throw new Error('PDF는 1~80페이지까지 지원합니다.');
         const p=await doc.getPage(1);
+        if(!current())return;
         const viewport=p.getViewport({scale:1});
-        state.sourcePdf=doc;
+        state.sourcePdf=doc;pendingDoc=null;
         state.pages=doc.numPages;
         state.originalSize=[viewport.width*MM_PER_PT,viewport.height*MM_PER_PT];
         state.originalDpi=null;
       } else {
         const image=await createImageBitmap(file);
-        if(ticket!==state.actionId){image.close();return;}
+        if(!current()){image.close();return;}
         state.sourceImage=image;
         state.pages=1;
         state.originalSize=[image.width*25.4/300,image.height*25.4/300];
@@ -197,13 +206,20 @@
       $('beforeEmpty').hidden=true;
       populatePages(state.pages);
       await drawPreviews();
+      if(!current())return;
       syncAiOptions();
       status('원본을 불러왔습니다. 완성 크기와 도련을 확인하고 보완해 주세요.','success');
     } catch(error){
-      status(error?.message||'원본을 읽지 못했습니다.','error');
-      $('beforeEmpty').hidden=false;
+      if(current()){
+        state.file=null;state.pages=0;state.originalSize=null;state.originalDpi=null;
+        void destroy(state.sourcePdf);state.sourcePdf=null;
+        state.sourceImage?.close?.();state.sourceImage=null;
+        $('beforeEmpty').hidden=false;$('fileInfo').hidden=true;$('fileInput').value='';
+        populatePages(0);status(error?.message||'원본을 읽지 못했습니다.','error');
+      }
     } finally {
-      state.loading=false;sizeSummary();ready();
+      await destroy(pendingDoc);
+      if(ticket===state.sourceEpoch){state.loading=false;sizeSummary();ready();}
     }
   }
   // Let the user inspect the *actual* PDF at 150–300% without shrinking it
@@ -440,7 +456,7 @@
     }
     invalidateResult();
     const ticket=state.actionId,file=state.file, params=settings();
-    state.preparing=true;ready();
+    state.preparing=true;state.processingTicket=ticket;ready();
     try{
       status(params.edge_mode==='ai'
         ? 'AI가 원본 배경을 참고하여 바깥 도련만 자연스럽게 생성 중입니다. 페이지마다 API 호출이 발생합니다.'
@@ -448,11 +464,14 @@
       const blob=await requestBleed(file,params);
       if(ticket!==state.actionId||state.file!==file)return;
       const lib=ensurePdfJs();
-      const doc=await lib.getDocument({data:new Uint8Array(await blob.arrayBuffer())}).promise;
+      const bytes=new Uint8Array(await blob.arrayBuffer());
+      if(ticket!==state.actionId||state.file!==file)return;
+      const doc=await lib.getDocument({data:bytes,isEvalSupported:false}).promise;
       if(ticket!==state.actionId){await destroy(doc);return;}
       state.resultPdf=doc;state.resultBlob=blob;state.resultSettings=params;
       $('edgeJumpBtn').disabled=false;
       await drawPreviews();
+      if(ticket!==state.actionId||state.file!==file)return;
       const totalW=params.trim_width_mm+params.bleed_mm*2;
       const totalH=params.trim_height_mm+params.bleed_mm*2;
       let note='완성 '+mm(params.trim_width_mm)+'×'+mm(params.trim_height_mm)+
@@ -470,7 +489,7 @@
     }catch(error){
       if(ticket===state.actionId)status(error?.message||'도련 생성에 실패했습니다.','error');
     }finally {
-      state.preparing=false;ready();
+      if(state.processingTicket===ticket){state.processingTicket=null;state.preparing=false;ready();}
     }
   }
   function savePdf() {
@@ -567,7 +586,7 @@
       $('helpGuide').scrollIntoView({behavior:'smooth',block:'center'});
     });
     reset();
-    window.DesignBleedEnhancer={state,settings,process:processFile,setPreviewMode,setEdgeSide,toggleWidePreview,version:'2026-11-23-bleed-inspector'};
+    window.DesignBleedEnhancer={state,settings,process:processFile,setPreviewMode,setEdgeSide,toggleWidePreview,version:'2026-12-10-bleed-operation-guard'};
   }
   setup();
   const auth=window.auth;
