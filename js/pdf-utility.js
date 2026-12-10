@@ -490,6 +490,7 @@
     const storageInstance = await ensureStorage();
     const session = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
     const paths = [];
+    try {
     for (let index = 0; index < files.length; index += 1) {
       const file = files[index];
       const safe = file.name.replace(/[^A-Za-z0-9_.-]+/g, '_').slice(0, 70) || `file_${index + 1}.pdf`;
@@ -498,18 +499,29 @@
       paths.push(storagePath);
       showStatus(`${statusLabel} (${index + 1}/${files.length})`);
       setProgress(5 + ((index + 1) / files.length) * 35, '📤', `${index + 1}/${files.length} 파일 업로드 중`);
-      await storageInstance.ref(storagePath).put(file, { contentType: 'application/pdf' });
+      try {
+        await storageInstance.ref(storagePath).put(file, { contentType: 'application/pdf' });
+      } catch (error) {
+        if (typeof window.recoverTemporaryPdfUpload !== 'function') throw error;
+        paths[paths.length - 1] = await window.recoverTemporaryPdfUpload(error, file, user, prefix);
+      }
+      if (auth.currentUser?.uid !== user.uid) throw new Error('로그인 계정이 변경되었습니다.');
     }
-    return { storageInstance, paths };
+    return { storageInstance, paths, ownerUid:user.uid };
+    } catch (error) {
+      await Promise.allSettled(paths.map(path => storageInstance.ref(path).delete()));
+      throw error;
+    }
   }
 
   async function callStoragePdfEndpoint(endpoint, payload, upload) {
-    const user = auth.currentUser;
-    if (!user) throw new Error('로그인이 필요합니다.');
-    const token = await user.getIdToken(true);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 285000);
     try {
+      const user = auth.currentUser;
+      if (!user || user.uid !== upload.ownerUid) throw new Error('로그인 계정이 변경되었습니다.');
+      const token = await user.getIdToken(true);
+      if (auth.currentUser?.uid !== user.uid) throw new Error('로그인 계정이 변경되었습니다.');
       const response = await fetch(endpoint, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },

@@ -439,8 +439,12 @@ def create_stage_upload(uid):
         return _error_response("허용되지 않은 업로드 출처입니다.", 403, "PDF_STAGE_ORIGIN_DENIED")
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", uid):
         return _error_response("사용자 식별자가 올바르지 않습니다.", 403, "PDF_STAGE_ACCESS_DENIED")
-    # A fresh, owner-scoped immutable object; the client cannot choose a path.
-    path = f"pdf_temp/{uid}/{uuid.uuid4().hex}/source.pdf"
+    # Only these two existing temporary namespaces are allowed. The server
+    # still chooses the owner, session identifier and immutable filename.
+    prefix = body.get("prefix", "pdf_temp")
+    if prefix not in ("pdf_temp", "preflight_temp"):
+        return _error_response("허용되지 않은 임시 저장 영역입니다.", 400, "PDF_STAGE_INVALID_REQUEST")
+    path = f"{prefix}/{uid}/{uuid.uuid4().hex}/source.pdf"
     try:
         blob = _bucket().blob(path)
         upload_url = blob.create_resumable_upload_session(

@@ -80,7 +80,7 @@
         return await uploadOnce(ref,file,root);
       }catch(retryError){
         if(STORAGE_AUTH_RETRY_CODES.has(storageErrorCode(retryError))){
-          throw new Error('대용량 임시 저장 권한을 확인하지 못했습니다. 다시 로그인한 뒤 시도해 주세요.');
+          throw retryError;
         }
         throw retryError;
       }
@@ -147,13 +147,21 @@
     const storage=await ensureStorage();
     const sid=`large${Date.now().toString(36)}${Math.random().toString(36).slice(2,8)}`.slice(0,36);
     const prefix=['preflight','auto-fix','compress'].includes(type)?'preflight_temp':'pdf_temp';
-    const path=`${prefix}/${user.uid}/${sid}/source.pdf`;
-    const ref=storage.ref(path);
+    let path=`${prefix}/${user.uid}/${sid}/source.pdf`;
+    let ref=storage.ref(path);
     let uploaded=false;
     try{
-      await uploadWithProgress(ref,file,root,user);uploaded=true;
+      try{await uploadWithProgress(ref,file,root,user);}
+      catch(error){
+        if(typeof window.recoverTemporaryPdfUpload!=='function')throw error;
+        path=await window.recoverTemporaryPdfUpload(error,file,user,prefix);
+        ref=storage.ref(path);
+      }
+      uploaded=true;
+      if(window.auth?.currentUser?.uid!==user.uid)throw new Error('로그인 계정이 변경되었습니다.');
       setStatus(root,'업로드 완료 · 서버에서 처리 중입니다. 큰 파일은 수 분 걸릴 수 있습니다…');
       const headers={Authorization:`Bearer ${await user.getIdToken(true)}`,'Content-Type':'application/json'};
+      if(window.auth?.currentUser?.uid!==user.uid)throw new Error('로그인 계정이 변경되었습니다.');
       let endpoint='';
       let body={storage_path:path,filename:file.name};
       if(type==='preflight')endpoint='/api/preflight/check-storage';

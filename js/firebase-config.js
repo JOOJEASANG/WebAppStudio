@@ -77,8 +77,9 @@ window.downloadOwnedSessionSource = async function(collection, docId, index, pat
 
 // Recover only rejected temporary PDF uploads using the existing approved,
 // immutable, server-generated staging path. No caller-supplied path is signed.
-window.recoverTemporaryPdfUpload = async function(error, file, user) {
+window.recoverTemporaryPdfUpload = async function(error, file, user, root = 'pdf_temp') {
   if (!['storage/unauthorized','storage/unauthenticated'].includes(error?.code)) throw error;
+  if (!['pdf_temp','preflight_temp'].includes(root)) throw new Error('허용되지 않은 임시 저장 영역입니다.');
   const checkOwner = () => {
     if (!user?.uid || auth?.currentUser?.uid !== user.uid)
       throw new Error('로그인 계정이 변경되었습니다. 다시 로그인해 주세요.');
@@ -89,13 +90,13 @@ window.recoverTemporaryPdfUpload = async function(error, file, user) {
   const response = await fetch(`https://us-central1-${firebase.app().options.projectId}.cloudfunctions.net/api/api/pdf/stage-upload`, {
     method:'POST', mode:'cors', credentials:'omit',
     headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},
-    body:JSON.stringify({size_bytes:file.size})
+    body:JSON.stringify({size_bytes:file.size,prefix:root})
   });
   const body = await response.json().catch(()=>null);
   if (!response.ok) throw new Error(body?.detail || `서버 승인 임시 업로드 실패 (HTTP ${response.status})`);
   const url = new URL(body?.upload_url || '');
   const path = body?.storage_path || '';
-  const prefix = 'pdf_temp/' + user.uid + '/';
+  const prefix = root + '/' + user.uid + '/';
   const allowed = url.hostname === 'storage.googleapis.com' || url.hostname.endsWith('.storage.googleapis.com') || url.hostname === 'www.googleapis.com';
   if (!path.startsWith(prefix) || !/^[a-f0-9]{32}[/]source[.]pdf$/.test(path.slice(prefix.length))
       || url.protocol !== 'https:' || !allowed || url.username || url.password)
@@ -196,7 +197,7 @@ window.uploadSessionSourceWithApproval = async function(path, file, metadata, sd
   if (document.getElementById('programStudioCacheBootstrap')) return;
   const script = document.createElement('script');
   script.id = 'programStudioCacheBootstrap';
-  script.src = '/js/sw-register.js?v=2026.12.10.009';
+  script.src = '/js/sw-register.js?v=2026.12.10.010';
   script.defer = true;
   document.head.appendChild(script);
 })();
