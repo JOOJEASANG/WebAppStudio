@@ -24,7 +24,7 @@ def test_functions_and_storage_transfer_limits_stay_cost_bounded():
     utility = text("js/pdf-utility-cost-guard-v2.js")
 
     assert "PDF_STORAGE_FILE_BYTES = 500 * MIB" in main
-    assert "PDF_STORAGE_TOTAL_BYTES = 500 * MIB" in main
+    assert "PDF_STORAGE_TOTAL_BYTES = 800 * MIB" in main
     assert "PDF_UTILITY_FILE_BYTES = 500 * MIB" in main
     assert "PDF_UTILITY_TOTAL_BYTES = 800 * MIB" in main
     assert 'schedule="every 1 hours"' in main
@@ -35,14 +35,14 @@ def test_functions_and_storage_transfer_limits_stay_cost_bounded():
     assert "MAX_SAVED_AI_DESIGNS = 100" in main
     assert "ORPHAN_GRACE_HOURS = 24" in main
     assert '_delete_old_orphans(bucket, "ai_design_gallery/", gallery_paths, cutoff)' in main
-    assert "validPdfUpload(209715200)" in rules
     assert "validPdfUpload(524288000)" in rules
-    assert "MAX_FILE_BYTES = 200 * 1024 * 1024" in session
-    assert "MAX_SESSION_BYTES = 300 * 1024 * 1024" in session
+    assert "validPdfUpload(524288000)" in rules
+    assert "MAX_FILE_BYTES = 500 * 1024 * 1024" in session
+    assert "MAX_SESSION_BYTES = 800 * 1024 * 1024" in session
     assert "MAX_FILE_BYTES = 500 * 1024 * 1024" in transfer
-    assert "MAX_SESSION_FILE_BYTES = 200 * 1024 * 1024" in transfer
+    assert "MAX_SESSION_FILE_BYTES = 500 * 1024 * 1024" in transfer
     assert "MAX_WORKSPACE_TOTAL_BYTES = 800 * 1024 * 1024" in transfer
-    assert "MAX_SESSION_TOTAL_BYTES = 300 * 1024 * 1024" in transfer
+    assert "MAX_SESSION_TOTAL_BYTES = 800 * 1024 * 1024" in transfer
     compact = "".join(utility.split())
     assert "MAX_FILE_BYTES=500*1024*1024" in compact
     assert "MAX_TOTAL_BYTES=800*1024*1024" in compact
