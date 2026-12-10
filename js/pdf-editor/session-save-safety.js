@@ -52,13 +52,13 @@
       throw new Error(`저장 세션은 원본 PDF를 최대 ${MAX_SESSION_FILES}개까지 보관할 수 있습니다.`);
     }
     const bytes = totalBytes(files);
-    if (files.some((file) => Number(file?.size || 0) > MAX_FILE_BYTES)) {
+    if (files.some((file) => (Number(file?.size || 0) <= 0 || Number(file?.size || 0) > MAX_FILE_BYTES))) {
       throw new Error('저장 세션의 PDF 한 파일은 최대 500MB까지 가능합니다.');
     }
     if (bytes > MAX_SESSION_BYTES) {
       throw new Error('저장 세션의 원본 PDF 전체 합계는 최대 800MB까지 가능합니다.');
     }
-    if (!state || !Array.isArray(state.pages)) {
+    if (!state || !Array.isArray(state.pages) || !state.pages.length || state.pages.length > 5000) {
       throw new Error('편집 페이지 상태를 확인할 수 없습니다.');
     }
     const stateBytes = utf8Bytes(stateJson);
