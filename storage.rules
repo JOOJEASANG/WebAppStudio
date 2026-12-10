@@ -30,7 +30,7 @@ service firebase.storage {
         && fileName.matches('^[A-Za-z0-9_.-]{1,100}[.][Pp][Dd][Ff]$');
     }
     function validSessionUpload(userId, sessionId, fileName) {
-      return validPdfUpload(209715200)
+      return validPdfUpload(524288000)
         && sessionId.matches('^[A-Za-z0-9_-]{8,40}$')
         && fileName.matches('^src_[0-9]{1,2}[.]pdf$')
         && request.resource.metadata != null
@@ -107,7 +107,7 @@ service firebase.storage {
 
     // Short-lived PDF staging is available only to approved accounts. Utility
     // jobs may stage a single PDF up to 500 MiB; editor/session persistence keeps
-    // its separate 200 MiB source limit below. All staging objects are immutable,
+    // the same 500 MiB PDF source limit below. All staging objects are immutable,
     // PDF-only, owner-scoped, and removed by scheduled/lifecycle cleanup.
     match /pdf_temp/{userId}/{sessionId}/{fileName} {
       allow read: if isOwner(userId) && isApproved();
@@ -140,7 +140,7 @@ service firebase.storage {
     }
 
     // Saved editor sessions are persistent user data. New source files are
-    // limited to 200 MiB each, carry ownership metadata, and are immutable.
+    // limited to 500 MiB each, carry ownership metadata, and are immutable.
     match /pdf_sessions/{userId}/{sessionId}/{fileName} {
       allow read, delete: if isOwner(userId) && canUseProgram('pdf-editor');
       allow create: if resource == null
