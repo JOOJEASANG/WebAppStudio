@@ -29,7 +29,8 @@
           assert(!html.includes(dead),`retired route returned to home: ${dead}`);
         }
         assert(html.includes("name:'PDF 유틸리티'"),'current PDF utility label missing');
-        assert(html.includes("name:'PDF배치',icon:'🖨️'"),'PDF layout program missing');
+        assert(html.includes("name:'PDF N-UP 배치',icon:'🖨️'"),'PDF layout program missing');
+        assert(html.includes("url:'pdf-editor/?app=booklet'"),'dedicated booklet route missing');
         assert(html.includes("name:'PDF편집',icon:'✂️'"),'PDF edit program missing');
         document.body.dataset.homeCurrentSmoke='pass';
         result.textContent='PASS: current home shell uses purpose-based program categories';

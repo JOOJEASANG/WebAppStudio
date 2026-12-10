@@ -23,12 +23,14 @@
       try{
         for(let i=0;i<30&&document.documentElement.dataset.pdfHomeUnified!=='ready';i+=1)await wait(20);
         const ids=PROGRAMS.map(item=>item.id).join(',');
-        if(ids!=='ai-design-maker,smart-print-layout,pdf-editor,pdf-editor-advanced,pdf-suite')throw new Error('home programs not normalized: '+ids);
-        if(PROGRAMS.some(item=>item.id==='booklet'))throw new Error('booklet should not remain a separate home program');
-        if(document.getElementById('cnt-all').textContent!=='5')throw new Error('all count wrong');
+        if(ids!=='ai-design-maker,smart-print-layout,pdf-editor,pdf-booklet,pdf-editor-advanced,pdf-suite')throw new Error('home programs not normalized: '+ids);
+        if(PROGRAMS.some(item=>item.id==='booklet'))throw new Error('obsolete booklet route must not return');
+        const booklet=PROGRAMS.find(item=>item.id==='pdf-booklet');
+        if(booklet?.url!=='pdf-editor/?app=booklet'||booklet?.cat!=='edit')throw new Error('dedicated booklet route missing');
+        if(document.getElementById('cnt-all').textContent!=='6')throw new Error('all count wrong');
         if(document.getElementById('cnt-design').textContent!=='1')throw new Error('design count wrong');
         if(document.getElementById('cnt-print').textContent!=='0')throw new Error('print count wrong');
-        if(document.getElementById('cnt-edit').textContent!=='3')throw new Error('edit count wrong');
+        if(document.getElementById('cnt-edit').textContent!=='4')throw new Error('edit count wrong');
         if(document.getElementById('cnt-utility').textContent!=='1')throw new Error('utility count wrong');
         if(PROGRAMS.some(item=>item.id==='print-checker'))throw new Error('detailed review is now inside the design workspace');
         const smart=PROGRAMS.find(item=>item.id==='smart-print-layout');
@@ -39,9 +41,9 @@
         if(smart?.url!=='smart-print-layout/')throw new Error('smart layout route wrong: '+smart?.url);
         if(smart?.name!=='스마트 인쇄배치')throw new Error('smart layout label wrong: '+smart?.name);
         if(smart?.cat!=='edit'||!smart?.catLabel?.includes('문서 편집'))throw new Error('smart layout must be under document editing');
-        if(layout?.url!=='pdf-editor/')throw new Error('layout route wrong: '+layout?.url);
+        if(layout?.url!=='pdf-editor/?app=layout')throw new Error('layout route wrong: '+layout?.url);
         if(advanced?.url!=='pdf-editor-advanced')throw new Error('advanced route wrong: '+advanced?.url);
-        if(layout?.name!=='PDF배치')throw new Error('layout label wrong: '+layout?.name);
+        if(layout?.name!=='PDF N-UP 배치')throw new Error('layout label wrong: '+layout?.name);
         if(advanced?.name!=='PDF편집')throw new Error('advanced label wrong: '+advanced?.name);
         if(layout?.cat!=='edit'||!layout?.catLabel?.includes('페이지 구성')||!layout?.tags?.includes('페이지 정리'))throw new Error('layout purpose metadata wrong');
         if(advanced?.cat!=='edit'||!advanced?.catLabel?.includes('정밀 보정')||!advanced?.tags?.includes('페이지 직접 편집'))throw new Error('advanced purpose metadata wrong');
@@ -50,7 +52,7 @@
         const utility=PROGRAMS.find(item=>item.id==='pdf-suite');
         if(utility?.cat!=='utility'||utility?.name!=='PDF 유틸리티')throw new Error('PDF utility category wrong');
         const quick=document.getElementById('quickRow').textContent;
-        for(const name of ['인쇄 디자인 보완','스마트 인쇄배치','PDF배치','PDF편집','PDF 유틸리티']){
+        for(const name of ['인쇄 디자인 보완','스마트 인쇄배치','PDF N-UP 배치','PDF 소책자·중철 배치','PDF편집','PDF 유틸리티']){
           if(!quick.includes(name))throw new Error('home entry missing: '+name);
         }
         if(quick.includes('인쇄물 사전 검토'))throw new Error('legacy print checker label still exposed');

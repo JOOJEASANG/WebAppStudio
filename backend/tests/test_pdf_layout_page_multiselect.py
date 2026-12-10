@@ -20,7 +20,7 @@ def test_layout_route_loads_page_selection_before_generic_thumbnail_navigation()
     assert "if(entry.app&&entry.app!==selectionApp)continue;" in route
     # The main program card links to /pdf-editor/ without an app query parameter.
     homepage = (ROOT / "js" / "program-studio-ui-v2.js").read_text(encoding="utf-8")
-    assert "url:'/pdf-editor/'" in homepage
+    assert "url:'/pdf-editor/?app=layout'" in homepage
     assert "if(selectionApp==='layout'){" in route
     assert "window.__pdfEditorHiddenContextActionV1=true;" in route
 
@@ -85,7 +85,7 @@ def test_sidebar_stays_source_portrait_while_output_rotation_updates_preview_sou
 def test_pdf_editor_manual_documents_multiselect_shortcuts_and_batch_context_menu():
     manual = MANUAL.read_text(encoding="utf-8")
 
-    assert "updated: '2026-12-02'" in manual
+    assert "updated: '2026-12-09'" in manual
     assert "Ctrl 키를 따로 누르지 않아도" in manual
     assert "Shift+클릭" in manual
     assert "전체 선택" in manual

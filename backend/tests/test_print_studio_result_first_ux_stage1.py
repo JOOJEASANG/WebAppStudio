@@ -3,7 +3,7 @@ ROOT=Path(__file__).resolve().parents[2]
 def text(path:str)->str:return (ROOT/path).read_text(encoding="utf-8")
 def test_home_exposes_current_review_and_ai_design_programs():
  source=text("index.html")
- for marker in ("스마트 인쇄배치","인쇄 디자인 보완","PDF배치","PDF편집","PDF 유틸리티"): assert marker in source
+ for marker in ("스마트 인쇄배치","인쇄 디자인 보완","PDF N-UP 배치","PDF 소책자·중철 배치","PDF편집","PDF 유틸리티"): assert marker in source
  for retired in ("디자인 편집기","문서 편집기","이미지 편집기"): assert retired not in source
 def test_pdf_editor_keeps_simple_primary_controls_and_collapses_advanced_sections():
  sidebar=text("js/pdf-editor/simple-sidebar-ui.js"); ui_runtime=text("js/pdf-editor/ui-runtime.js"); shell=text("js/program-shell-unify.js")

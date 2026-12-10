@@ -114,6 +114,7 @@
       }
       if(entry.app&&entry.app!==selectionApp)continue;
       if(advanced&&ADVANCED_UNUSED_ROUTE_IDS.has(entry.id))continue;
+      if(document.documentElement.dataset.pdfDedicatedApp==='layout'&&entry.id==='pdfBookletSheetPreviewScriptV1')continue;
       seen.add(entry.id);
       pending.push(hostLoad(entry));
     }

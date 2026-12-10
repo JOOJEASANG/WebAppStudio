@@ -15,7 +15,8 @@ def test_three_print_specialists_are_inside_existing_five_programs():
     suite = read("pdf-suite/index.html")
     curated = read("js/pdf-suite/curated-core.js")
     hosting = read("scripts/prepare_hosting_dist.py")
-    assert main.count("id:'") == 5, "no sixth top-level app"
+    assert main.count("id:'") == 6, "six live apps, including the dedicated booklet workspace"
+    assert "id:'pdf-booklet'" in main
     assert "/js/print-specialists/ui.js?v=20261029-1" in smart
     assert "/js/print-specialists/variable-data.js?v=20261028-1" in smart
     assert "/js/print-specialists/ui.js?v=20261029-1" in advanced

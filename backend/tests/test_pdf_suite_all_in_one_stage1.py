@@ -171,7 +171,7 @@ def test_pdf_suite_is_staged_with_existing_engines_and_clean_final_workspace():
         "name:'디자인 검토'",
         "name:'인쇄 디자인 보완'",
         "name:'스마트 인쇄배치'",
-        "name:'PDF배치'",
+        "name:'PDF N-UP 배치'",
         "name:'PDF편집'",
         "name:'PDF 유틸리티'",
         "ai-design-maker/",

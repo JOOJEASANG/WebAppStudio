@@ -8,6 +8,7 @@
     'ai-design-maker': '/js/program-manuals/ai-design-maker.js',
     'smart-print-layout': '/js/program-manuals/smart-print-layout.js',
     'pdf-editor': '/js/program-manuals/pdf-editor.js',
+    'pdf-booklet': '/js/program-manuals/pdf-booklet.js',
     'pdf-editor-advanced': '/js/program-manuals/pdf-editor-advanced.js',
     'pdf-suite': '/js/program-manuals/pdf-suite.js',
   });

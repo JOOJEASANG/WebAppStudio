@@ -42,6 +42,8 @@
   }
   function sync(){
     if(!$('pdfLayoutModeTabs')||!$('bookletCheck'))return false;
+    const dedicated=root.dataset.pdfDedicatedApp;
+    if(dedicated)$('bookletCheck').checked=dedicated==='booklet';
     const booklet=isBooklet();
     root.classList.add('pdf-booklet-dual-mode');
     root.classList.toggle('pdf-booklet-workflow-active',booklet);
@@ -79,6 +81,8 @@
   }
 
   function choose(booklet){
+    const dedicated=root.dataset.pdfDedicatedApp;
+    if(dedicated){sync();return;}
     const check=$('bookletCheck');
     if(!check)return;
     if(check.checked===booklet){sync();return;}

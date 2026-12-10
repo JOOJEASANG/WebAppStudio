@@ -30,8 +30,9 @@ class MockFile {
 const mockBlob=marker=>({marker,size:1});
 const context={
   console,File:MockFile,Blob,URLSearchParams,setTimeout(){},confirm(){return true;},
+  location:{search:''},
   auth:{currentUser:{async getIdToken(){return 'verified-user-token';}}},
-  document:{getElementById:element,createElement(){return {style:{},setAttribute(){},remove(){}};},querySelectorAll(){return[];},querySelector(){return null;}},
+  document:{documentElement:{dataset:{}},getElementById:element,createElement(){return {style:{},setAttribute(){},remove(){}};},querySelectorAll(){return[];},querySelector(){return null;}},
   $:element,
   storage:{ref(p){return {async getDownloadURL(){return 'https://local.test/'+p;}};}},
   async fetch(url,options={}) {
@@ -74,7 +75,14 @@ const context={
 };
 context.window=context;context.makeId=()=>context._nextId++;
 vm.createContext(context);
+const modeStart=source.indexOf('const pdfDedicatedApp =');
+const modeEnd=source.indexOf('// ── Editor session save / load',modeStart);
+assert(modeStart>=0&&modeEnd>modeStart);
+vm.runInContext(source.slice(modeStart,modeEnd),context);
 vm.runInContext(source.slice(start,end),context);
+assert.equal(context.pdfSessionMatchesApp({state:'{"booklet":true}'}),true);
+assert.equal(context.pdfSessionMode({state:'{"booklet":true}'}),'booklet');
+assert.equal(context.pdfSessionMode({state:'{"booklet":false}'}),'layout');
 (async()=>{
   const data={name:'mixed PDFs',storagePaths:['sessions/x/src_0.pdf','sessions/x/src_1.pdf'],
     state:JSON.stringify({

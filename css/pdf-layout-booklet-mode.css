@@ -127,3 +127,12 @@ html.pdf-booklet-dual-mode #previewScroll .pdf-booklet-fold-guide-overlay span{
    of the deferred legacy sheet-preview controller's load order. */
 html.pdf-booklet-dual-mode.pdf-booklet-workflow-active #nupGrid,
 html.pdf-booklet-dual-mode.pdf-booklet-workflow-active #nupRepeatRow{display:none!important}
+
+/* Dedicated program routes: immutable output mode, shared file shell. */
+html[data-pdf-dedicated-app] #pdfLayoutModeTabs{display:none!important}
+html[data-pdf-dedicated-app="layout"] #bookletSpineOptions,html[data-pdf-dedicated-app="layout"] #bookletRow{display:none!important}
+html[data-pdf-dedicated-app="booklet"] #nupGrid,html[data-pdf-dedicated-app="booklet"] #pdfActualSizeDisclosure,html[data-pdf-dedicated-app="booklet"] #pdfNormalGapField,html[data-pdf-dedicated-app="booklet"] #pdfNormalPageOrderField{display:none!important}
+html[data-pdf-dedicated-app="booklet"] #bookletInnerShiftMm,html[data-pdf-dedicated-app="booklet"] label[for="bookletInnerShiftMm"],html[data-pdf-dedicated-app="booklet"] #bookletInnerShiftHelp{display:none!important}
+html[data-pdf-dedicated-app="booklet"] #sb-nup> .field>label:first-child{display:none!important}
+
+html[data-pdf-dedicated-app="booklet"] #bookletRow{display:none!important}

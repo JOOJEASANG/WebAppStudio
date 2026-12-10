@@ -1081,6 +1081,17 @@ document.getElementById('navLogout').addEventListener('click', () =>
   auth.signOut().then(() => location.href = '../index.html'));
 
 const $ = id => document.getElementById(id);
+// Explicit program entry points lock the mode. Bare URL is legacy compatibility.
+const pdfDedicatedApp = (()=>{const app=new URLSearchParams(location.search).get('app');return app==='layout'||app==='booklet'?app:'';})();
+if(pdfDedicatedApp) document.documentElement.dataset.pdfDedicatedApp=pdfDedicatedApp;
+function pdfDedicatedBooklet(){return pdfDedicatedApp==='booklet';}
+function pdfSessionMode(data){
+  try{const state=typeof data?.state==='string'?JSON.parse(data.state):data?.state;
+    if(!state||typeof state!=='object')return null;
+    return state.booklet===true?'booklet':'layout';
+  }catch(_){return null;}
+}
+function pdfSessionMatchesApp(data){const mode=pdfSessionMode(data);return !pdfDedicatedApp||!mode||mode===pdfDedicatedApp;}
 
 // ── Editor session save / load ────────────────────────────────────────
 function collectEditorState() {
@@ -1154,12 +1165,12 @@ async function openSessionList() {
     const snap = await collection.get({source:'server'});
     if(auth.currentUser?.uid !== user.uid) return;
     const stamp = value => typeof value?.toMillis==='function' ? value.toMillis() : 0;
-    const documents = [...snap.docs].sort((a,b)=>{
+    const documents = [...snap.docs].filter(doc=>pdfSessionMatchesApp(doc.data())).sort((a,b)=>{
       const x=a.data(), y=b.data();
       return (stamp(y.updatedAt)||stamp(y.createdAt))-(stamp(x.updatedAt)||stamp(x.createdAt)) || a.id.localeCompare(b.id);
     });
-    if (snap.empty) {
-      body.innerHTML = '<div class="fh-empty">📂 현재 로그인 계정에 저장된 편집이 없습니다.</div>';
+    if (!documents.length) {
+      body.innerHTML = '<div class="fh-empty">📂 현재 프로그램에 저장된 편집이 없습니다. 다른 방식의 저장본은 해당 프로그램에서 확인하세요.</div>';
       return;
     }
     body.innerHTML = '';
@@ -1266,6 +1277,7 @@ async function downloadSavedEditorSessionPdf(storagePath, docId, sourceIndex) {
 }
 
 async function loadEditorSession(d, docId) {
+  if(!pdfSessionMatchesApp(d)){showStatus('이 작업은 다른 배치 프로그램에서 불러오세요. 기존 저장본은 유지됩니다.','error');return false;}
   if (!confirm(`"${d.name}" 편집을 불러올까요?\n현재 작업은 복원 성공 후 교체됩니다.`)) return false;
   // Keep the list visible so download or rendering failures are actionable.
   const sessionBody = $('sessionListBody');
@@ -1413,6 +1425,7 @@ async function loadEditorSession(d, docId) {
     fileNupMap = state.fileNupMap || {};
     // Classic booklet always exports two pages per face, including old saves.
     nup = state.booklet ? 2 : (state.nup ?? 2);
+    if(pdfDedicatedBooklet())nup=2;
     orderLR = state.orderLR ?? true;
     landscape = state.landscape ?? false;
     showBorder = state.showBorder ?? true;
@@ -1438,7 +1451,7 @@ async function loadEditorSession(d, docId) {
       const value=Number(state.bookletBleedMm ?? 3);
       $('bookletBleedMm').value=Number.isFinite(value)&&value>=0&&value<=20?String(value):'3';
     }
-    if ($('bookletSourceSize')) $('bookletSourceSize').checked = !!(state.bookletSourceSize || state.bookletBleedEnabled);
+    if ($('bookletSourceSize')) $('bookletSourceSize').checked = pdfDedicatedBooklet() || !!(state.bookletSourceSize || state.bookletBleedEnabled);
     if ($('bookletSpineOptions')) $('bookletSpineOptions').style.display = state.booklet ? '' : 'none';
     wmEnabled = state.wmEnabled ?? false; wmText = state.wmText ?? '사본';
     wmOpacity = state.wmOpacity ?? 0.15; wmAngle = state.wmAngle ?? -45; wmColor = state.wmColor ?? '#ff0000';
@@ -1464,7 +1477,7 @@ async function loadEditorSession(d, docId) {
     pnMarginMm = state.pnMarginMm ?? 5;
     if ($('pnMarginMm')) $('pnMarginMm').value = pnMarginMm;
     facingPages = state.facingPages ?? false;
-    if (document.getElementById('bookletCheck')) document.getElementById('bookletCheck').checked = state.booklet ?? false;
+    if (document.getElementById('bookletCheck')) document.getElementById('bookletCheck').checked = pdfDedicatedApp ? pdfDedicatedBooklet() : (state.booklet ?? false);
     // Sync HF section ID counter to avoid collisions with restored section IDs
     if (hfSections.length) _hfSecId = Math.max(...hfSections.map(s => s._id || 0)) + 1;
     renderHfSections();
@@ -1574,8 +1587,8 @@ let uploadedFiles = []; // original File objects, indexed by file_index
 let fileNupMap = {};    // file_index → nup override (undefined = use global nup)
 let nup = 2;
 let orderLR = true;
-let landscape = false;
-let showBorder = true;
+let landscape = pdfDedicatedBooklet();
+let showBorder = !pdfDedicatedBooklet();
 let actualSizeEnabled = false;
 let actualWidthMm = null;
 let actualHeightMm = null;
@@ -1785,6 +1798,7 @@ function getBookletBleedMm() {
 }
 
 function bookletSourceSizeEnabled() {
+  if(typeof pdfDedicatedBooklet==='function' && pdfDedicatedBooklet())return true;
   return isBookletLayoutActive(nup) && !!($('bookletSourceSize')?.checked || $('bookletBleedEnabled')?.checked);
 }
 
@@ -2635,13 +2649,23 @@ function drawPageInCell(ctx, src, cellX, cellY, cellW, cellH, mm2px = 1, horizon
     const crop=getBookletBleedMm(), dw=(size.widthMm-crop)*mm2px, dh=size.heightMm*mm2px;
     if(dw<=0||dw>cellW+0.05*mm2px||dh>cellH+0.05*mm2px)
       throw new Error('원본 크기 중철: '+Number((size.widthMm-crop).toFixed(2))+'×'+Number(size.heightMm.toFixed(2))+'mm가 배치 칸에 들어가지 않습니다. 용지 크기 또는 여백을 조정하세요.');
-    const dx=alignX(dw),dy=cellY+(cellH-dh)/2;
+    // Both sides of the canonical source-size renderer share the same raster
+    // seam. Retain physical millimeter metadata independently of rounding.
+    const snap=typeof pdfDedicatedBooklet==='function' && pdfDedicatedBooklet() && ctx.canvas?.width>0;
+    const seam=snap?Math.round(ctx.canvas.width/2):null;
+    const paintW=snap?Math.max(1,Math.round(dw)):dw;
+    const paintH=snap?Math.max(1,Math.round(dh)):dh;
+    const dx=snap?(bookletSide==='left'?seam-paintW:seam):alignX(dw);
+    const dy=snap?Math.round(cellY+(cellH-dh)/2):cellY+(cellH-dh)/2;
     const bleedPx=src.width*crop/size.widthMm;
     const cropX=bookletSide==='right'?bleedPx:0;
     recordActualTrimRect(ctx,dx,dy,dw,dh,mm2px,bookletSide,false);
-    ctx.save();ctx.beginPath();ctx.rect(cellX,cellY,cellW,cellH);ctx.clip();
-    ctx.drawImage(src,cropX,0,src.width-bleedPx,src.height,dx,dy,dw,dh);
-    if(showBorder){ctx.strokeStyle='rgba(0,0,0,0.22)';ctx.lineWidth=Math.max(.4,cellW*.002);ctx.strokeRect(dx,dy,dw,dh);}
+    ctx.save();
+    // The validated source-size leaf is entirely within its cell; avoid
+    // double antialiased clipping at the rounded center seam.
+    if(!snap){ctx.beginPath();ctx.rect(cellX,cellY,cellW,cellH);ctx.clip();}
+    ctx.drawImage(src,cropX,0,src.width-bleedPx,src.height,dx,dy,paintW,paintH);
+    if(showBorder){ctx.strokeStyle='rgba(0,0,0,0.22)';ctx.lineWidth=Math.max(.4,cellW*.002);ctx.strokeRect(dx,dy,paintW,paintH);}
     ctx.restore();return;
   }
   const actual = getActualPlacementSize();
@@ -2797,7 +2821,7 @@ function buildOutputPage(groupPages, pageIdx, cols, rows, mm2px, useHi, repeated
     // Keep the actual leaf boundary fixed at the fold. Only move its source
     // artwork inside the leaf and clip any overflow at the physical seam.
     ctx.save();
-    if (foldCell) {
+    if (foldCell && !(pdfDedicatedBooklet() && groupPages[idx]?.pageType==='pdf')) {
       ctx.beginPath();
       ctx.rect(cellX, cellY, placedW, placedH);
       ctx.clip();
@@ -3468,6 +3492,7 @@ function updateNupBadges() {
 document.querySelectorAll('.nup-btn').forEach(btn => {
   btn.addEventListener('click', (event) => {
     // Mark explicit choices before any deferred standalone startup can run.
+    if(pdfDedicatedBooklet() && Number(btn.dataset.nup)!==2)return;
     if (event.isTrusted) window.__pdfLayoutUserNupSelected = true;
     invalidatePdfLayoutPreview();
     document.querySelectorAll('.nup-btn').forEach(b => b.classList.remove('active'));
@@ -3536,6 +3561,7 @@ $('bookletSourceSize')?.addEventListener('change',()=>{
   invalidatePdfLayoutPreview();updateActualSizeUi();schedulePreview(0);
 });
 $('bookletCheck')?.addEventListener('change', () => {
+  if(pdfDedicatedApp)$('bookletCheck').checked=pdfDedicatedBooklet();
   invalidatePdfLayoutPreview();
   $('bookletSpineOptions').style.display = $('bookletCheck').checked ? '' : 'none';
   updateActualSizeUi();
@@ -3746,8 +3772,9 @@ $('resetBtn').addEventListener('click', () => {
   $('bookletInnerShiftMm').value = '0';
   $('bookletBleedEnabled').checked=false;
   $('bookletBleedMm').value='3';
-  $('bookletSourceSize').checked=false;
-  $('bookletSpineOptions').style.display = 'none';
+  $('bookletSourceSize').checked=pdfDedicatedBooklet();
+  $('bookletCheck').checked=pdfDedicatedBooklet();
+  $('bookletSpineOptions').style.display = pdfDedicatedBooklet()?'':'none';
   updateActualSizeUi();
   $('previewScroll').innerHTML = '<div class="empty-state"><div class="icon">📝</div><p>PDF 파일을 업로드하면<br>설정에 따라 <b>자동으로 미리보기</b>가 생성됩니다.</p></div>';
   // Reset to new mode
@@ -3757,7 +3784,20 @@ $('resetBtn').addEventListener('click', () => {
   hideStatus();
 });
 
-// Init
+// Init: default print sheet, not a restriction on original PDF sizes.
+if(pdfDedicatedBooklet()){
+  $('bookletCheck').checked=true;
+  $('bookletSourceSize').checked=true;
+  $('bookletSourceSize').disabled=true;
+  $('bookletSpineOptions').style.display='';
+  $('paperSize').value='custom';
+  $('customSizeRow').style.display='grid';
+  $('customW').value='305';$('customH').value='457';
+  $('marginH').value='0';$('marginV').value='0';$('gap').value='0';
+  $('orientLand').classList.add('active');$('orientPort').classList.remove('active');
+  $('showBorder').checked=false;$('autoDetectSize').checked=false;
+  updateActualSizeUi();
+}
 updateNupBadges();
 
 // ── Auto-preview watchdog ─────────────────────────────────────────────

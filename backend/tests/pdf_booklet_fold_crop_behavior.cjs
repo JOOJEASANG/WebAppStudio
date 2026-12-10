@@ -58,3 +58,14 @@ for(const value of ['','-1','20.1','1.55','NaN']){
   input.value=value;assert.equal(context.bookletCropInputValid(),false);
 }
 fields.bookletBleedEnabled.checked=false;assert.equal(context.bookletCropInputValid(),true);assert.equal(context.getBookletBleedMm(),0);
+
+// Odd pixel width: both painted leaves use exactly the same seam.
+context.pdfDedicatedBooklet=()=>true; context.bookletCropInputValid=()=>true; context.getBookletBleedMm=()=>3;
+ctx.canvas={width:1727,height:1153,dataset:{}};calls.length=0;
+const scale=3.7795275591, w=216,h=303;
+for(let column=0;column<2;column++){
+ const cell=context.window.PdfBookletSpineGeometry.cell(column,457,{left:0,right:0,top:0,bottom:0});
+ context.drawPageInCell(ctx,{width:2160,height:3030},cell.x*scale,0,cell.width*scale,305*scale,scale,cell.align,column===0?'left':'right',0,{pageType:'pdf',size:{widthMm:w,heightMm:h}});
+}
+assert.equal(calls[0][5]+calls[0][7],calls[1][5]);
+assert.equal(calls[1][5],864);
