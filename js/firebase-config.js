@@ -164,7 +164,7 @@ window.uploadSessionSourceWithApproval = async function(path, file, metadata, sd
   if (document.getElementById('programStudioCacheBootstrap')) return;
   const script = document.createElement('script');
   script.id = 'programStudioCacheBootstrap';
-  script.src = '/js/sw-register.js?v=2026.12.10.006';
+  script.src = '/js/sw-register.js?v=2026.12.10.007';
   script.defer = true;
   document.head.appendChild(script);
 })();
