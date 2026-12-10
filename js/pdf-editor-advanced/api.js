@@ -61,6 +61,28 @@ function uploadFile(ref, file, signal, onProgress) {
   });
 }
 
+// Reuse the approved editor's owner-scoped resumable upload capability.
+async function uploadAuthorized(file, user, token, signal) {
+  const base = `https://us-central1-${firebase.app().options.projectId}.cloudfunctions.net/api/api/pdf/stage-upload`;
+  const response = await fetch(base, {
+    method: 'POST', mode: 'cors', credentials: 'omit',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ size_bytes: file.size }), signal,
+  });
+  if (!response.ok) throw new Error(await readApiError(response, '서버 승인 업로드 주소 발급 실패'));
+  const body = await response.json();
+  const url = new URL(body.upload_url);
+  const path = body.storage_path || '';
+  const prefix = `pdf_temp/${user.uid}/`;
+  const allowed = url.hostname === 'storage.googleapis.com' || url.hostname.endsWith('.storage.googleapis.com') || url.hostname === 'www.googleapis.com';
+  if (url.protocol !== 'https:' || !allowed || url.username || url.password || !path.startsWith(prefix) || !/^[a-f0-9]{32}[/]source[.]pdf$/.test(path.slice(prefix.length))) {
+    throw new Error('서버의 임시 업로드 주소가 올바르지 않습니다.');
+  }
+  const result = await fetch(url.href, {method:'PUT', headers:{'Content-Type':'application/pdf'}, body:file, signal, credentials:'omit', redirect:'error'});
+  if (!result.ok) throw new Error(`서버 승인 업로드 실패 (HTTP ${result.status})`);
+  return path;
+}
+
 const reusableInputs = new Map();
 let reusableOwner = '';
 
@@ -88,10 +110,19 @@ async function storageProcess(files, settings, token, signal, onStatus, onProgre
       const path = `pdf_temp/${user.uid}/${session}/${index}.pdf`;
       paths.push(path);
       newlyUploaded.push(path);
-      await uploadFile(storage.ref(path), files[index], signal, ratio => {
-        onProgress?.(((index + ratio) / files.length) * 45);
-      });
-      reusableInputs.set(files[index], {uid:user.uid,path});
+      let actualPath = path;
+      try {
+        await uploadFile(storage.ref(path), files[index], signal, ratio => {
+          onProgress?.(((index + ratio) / files.length) * 45);
+        });
+      } catch (error) {
+        if (error?.code !== 'storage/unauthorized') throw error;
+        onStatus?.('서버 승인 업로드 방식으로 다시 시도합니다.');
+        actualPath = await uploadAuthorized(files[index], user, token, signal);
+        paths[paths.length - 1] = actualPath;
+        newlyUploaded.push(actualPath);
+      }
+      reusableInputs.set(files[index], {uid:user.uid,path:actualPath});
     }
     onStatus?.(newlyUploaded.length ? '서버에서 고급 편집 PDF 생성 중...' : '원본 재업로드 없이 PDF 생성 중...');
     onProgress?.(55);
