@@ -1451,7 +1451,7 @@ async function loadEditorSession(d, docId) {
       const value=Number(state.bookletBleedMm ?? 3);
       $('bookletBleedMm').value=Number.isFinite(value)&&value>=0&&value<=20?String(value):'3';
     }
-    if ($('bookletSourceSize')) $('bookletSourceSize').checked = !!(state.bookletSourceSize || state.bookletBleedEnabled);
+    if ($('bookletSourceSize')) $('bookletSourceSize').checked = pdfDedicatedBooklet() || !!(state.bookletSourceSize || state.bookletBleedEnabled);
     if ($('bookletSpineOptions')) $('bookletSpineOptions').style.display = state.booklet ? '' : 'none';
     wmEnabled = state.wmEnabled ?? false; wmText = state.wmText ?? '사본';
     wmOpacity = state.wmOpacity ?? 0.15; wmAngle = state.wmAngle ?? -45; wmColor = state.wmColor ?? '#ff0000';
@@ -2649,13 +2649,23 @@ function drawPageInCell(ctx, src, cellX, cellY, cellW, cellH, mm2px = 1, horizon
     const crop=getBookletBleedMm(), dw=(size.widthMm-crop)*mm2px, dh=size.heightMm*mm2px;
     if(dw<=0||dw>cellW+0.05*mm2px||dh>cellH+0.05*mm2px)
       throw new Error('원본 크기 중철: '+Number((size.widthMm-crop).toFixed(2))+'×'+Number(size.heightMm.toFixed(2))+'mm가 배치 칸에 들어가지 않습니다. 용지 크기 또는 여백을 조정하세요.');
-    const dx=alignX(dw),dy=cellY+(cellH-dh)/2;
+    // Both sides of the canonical source-size renderer share the same raster
+    // seam. Retain physical millimeter metadata independently of rounding.
+    const snap=typeof pdfDedicatedBooklet==='function' && pdfDedicatedBooklet() && ctx.canvas?.width>0;
+    const seam=snap?Math.round(ctx.canvas.width/2):null;
+    const paintW=snap?Math.max(1,Math.round(dw)):dw;
+    const paintH=snap?Math.max(1,Math.round(dh)):dh;
+    const dx=snap?(bookletSide==='left'?seam-paintW:seam):alignX(dw);
+    const dy=snap?Math.round(cellY+(cellH-dh)/2):cellY+(cellH-dh)/2;
     const bleedPx=src.width*crop/size.widthMm;
     const cropX=bookletSide==='right'?bleedPx:0;
     recordActualTrimRect(ctx,dx,dy,dw,dh,mm2px,bookletSide,false);
-    ctx.save();ctx.beginPath();ctx.rect(cellX,cellY,cellW,cellH);ctx.clip();
-    ctx.drawImage(src,cropX,0,src.width-bleedPx,src.height,dx,dy,dw,dh);
-    if(showBorder){ctx.strokeStyle='rgba(0,0,0,0.22)';ctx.lineWidth=Math.max(.4,cellW*.002);ctx.strokeRect(dx,dy,dw,dh);}
+    ctx.save();
+    // The validated source-size leaf is entirely within its cell; avoid
+    // double antialiased clipping at the rounded center seam.
+    if(!snap){ctx.beginPath();ctx.rect(cellX,cellY,cellW,cellH);ctx.clip();}
+    ctx.drawImage(src,cropX,0,src.width-bleedPx,src.height,dx,dy,paintW,paintH);
+    if(showBorder){ctx.strokeStyle='rgba(0,0,0,0.22)';ctx.lineWidth=Math.max(.4,cellW*.002);ctx.strokeRect(dx,dy,paintW,paintH);}
     ctx.restore();return;
   }
   const actual = getActualPlacementSize();
@@ -2776,52 +2786,8 @@ function bookletSpineCell(column, paperWidth, margins) {
 }
 window.PdfBookletSpineGeometry = {cell:bookletSpineCell};
 
-// Dedicated saddle-stitch face renderer. Never calls the N-up cell painter.
-// Both destination edges meet at one integer seam to avoid raster hairlines.
-function buildDedicatedBookletFace(groupPages,pageIdx,mm2px,useHi,outputIdx=pageIdx) {
-  const {pw,ph,mh,mv}=getSettings();
-  const margins=window.PdfEditorLayoutExport?.layoutMargins?.(outputIdx)||{left:mh,right:mh,top:mv,bottom:mv};
-  const crop=getBookletBleedMm();
-  if(!bookletCropInputValid())throw new Error('안쪽 잘라낼 크기를 0~20mm로 입력하세요.');
-  const out=document.createElement('canvas');
-  out.width=Math.max(1,Math.round(pw*mm2px));out.height=Math.max(1,Math.round(ph*mm2px));
-  const ctx=out.getContext('2d');
-  ctx.fillStyle='#fff';ctx.fillRect(0,0,out.width,out.height);
-  const seam=Math.round(out.width/2);
-  const pxX=out.width/pw,pxY=out.height/ph;
-  out.dataset.gapMm='0';out.dataset.bookletRenderer='dedicated';
-  out.dataset.marginLeftMm=String(margins.left);out.dataset.marginRightMm=String(margins.right);
-  out.dataset.marginTopMm=String(margins.top);out.dataset.marginBottomMm=String(margins.bottom);
-  const availableH=ph-margins.top-margins.bottom;
-  if(availableH<=0)throw new Error('상하 여백이 출력 용지보다 큽니다.');
-  for(let slot=0;slot<2;slot++){
-    const page=groupPages[pageIdx*2+slot];
-    if(!page||page.pageType==='blank')continue;
-    const left=slot===0, availableW=pw/2-(left?margins.left:margins.right);
-    if(availableW<=0)throw new Error('좌우 여백이 배치 칸보다 큽니다.');
-    const src=getPageSrc(page,mm2px,useHi);
-    if(!src||!src.width||!src.height)throw new Error('원본 미리보기를 읽지 못했습니다.');
-    const size=page.pageType==='pdf'?bookletPageSizeMm(page):{widthMm:availableW,heightMm:availableH};
-    if(!size)throw new Error('원본 페이지의 실제 크기를 읽지 못했습니다.');
-    const cut=page.pageType==='pdf'?crop:0;
-    const w=size.widthMm-cut,h=size.heightMm;
-    if(w<=0||w>availableW+0.05||h>availableH+0.05)throw new Error('원본 크기 중철: '+w.toFixed(2)+'×'+h.toFixed(2)+'mm가 배치 칸에 들어가지 않습니다. 용지 크기 또는 여백을 조정하세요.');
-    const dw=Math.max(1,Math.round(w*pxX)),dh=Math.max(1,Math.round(h*pxY));
-    const dx=left?seam-dw:seam,dy=Math.round((margins.top+(availableH-h)/2)*pxY);
-    const bleedPx=src.width*cut/size.widthMm;
-    ctx.drawImage(src,left?0:bleedPx,0,src.width-bleedPx,src.height,dx,dy,dw,dh);
-    // Exact physical leaf dimensions, independent of display pixel rounding.
-    const rects=JSON.parse(out.dataset.actualTrimRects||'[]');
-    rects.push({x:dx,y:dy,w:dw,h:dh,widthMm:w,heightMm:h});
-    out.dataset.actualTrimRects=JSON.stringify(rects);
-    if(showBorder){ctx.strokeStyle='rgba(0,0,0,.22)';ctx.lineWidth=.5;ctx.strokeRect(dx,dy,dw,dh);}
-  }
-  return out;
-}
-
 // ── Build one output page ─────────────────────────────────────────────
 function buildOutputPage(groupPages, pageIdx, cols, rows, mm2px, useHi, repeated = false, outputIdx = 0, totalPages = 1) {
-  if(pdfDedicatedBooklet())return buildDedicatedBookletFace(groupPages,pageIdx,mm2px,useHi,outputIdx);
   const { pw, ph, mh, mv, gp } = getSettings();
   const perPage = cols * rows;
   const cutW = pw / cols;
@@ -2855,7 +2821,7 @@ function buildOutputPage(groupPages, pageIdx, cols, rows, mm2px, useHi, repeated
     // Keep the actual leaf boundary fixed at the fold. Only move its source
     // artwork inside the leaf and clip any overflow at the physical seam.
     ctx.save();
-    if (foldCell) {
+    if (foldCell && !(pdfDedicatedBooklet() && groupPages[idx]?.pageType==='pdf')) {
       ctx.beginPath();
       ctx.rect(cellX, cellY, placedW, placedH);
       ctx.clip();

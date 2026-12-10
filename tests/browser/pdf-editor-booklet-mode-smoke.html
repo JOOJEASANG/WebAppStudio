@@ -140,6 +140,14 @@
       $('pdfBookletModeBtn').click();
       $('resetBtn').click();
       assert(!$('bookletCheck').checked,'reset must restore normal mode');
+      document.documentElement.dataset.pdfDedicatedApp='booklet';
+      window.PdfLayoutBookletTabs.sync();
+      $('pdfNormalModeBtn').click();$('resetBtn').click();
+      assert($('bookletCheck').checked,'dedicated booklet cannot switch to normal or reset out of booklet');
+      assert(getComputedStyle($('pdfLayoutModeTabs')).display==='none','dedicated mode switch must be hidden');
+      document.documentElement.dataset.pdfDedicatedApp='layout';
+      window.PdfLayoutBookletTabs.sync();$('pdfBookletModeBtn').click();
+      assert(!$('bookletCheck').checked,'dedicated N-up cannot switch to booklet');
       document.body.dataset.status='pass';
       $('result').textContent='PASS: normal and saddle-stitch modes separated, center zero-gutter guide and sheet preview work';
     }catch(error){

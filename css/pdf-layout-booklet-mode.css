@@ -134,3 +134,5 @@ html[data-pdf-dedicated-app="layout"] #bookletSpineOptions,html[data-pdf-dedicat
 html[data-pdf-dedicated-app="booklet"] #nupGrid,html[data-pdf-dedicated-app="booklet"] #pdfActualSizeDisclosure,html[data-pdf-dedicated-app="booklet"] #pdfNormalGapField,html[data-pdf-dedicated-app="booklet"] #pdfNormalPageOrderField{display:none!important}
 html[data-pdf-dedicated-app="booklet"] #bookletInnerShiftMm,html[data-pdf-dedicated-app="booklet"] label[for="bookletInnerShiftMm"],html[data-pdf-dedicated-app="booklet"] #bookletInnerShiftHelp{display:none!important}
 html[data-pdf-dedicated-app="booklet"] #sb-nup> .field>label:first-child{display:none!important}
+
+html[data-pdf-dedicated-app="booklet"] #bookletRow{display:none!important}

@@ -583,8 +583,6 @@
         repeated = false,
         totalOutputPages = 1,
       ) {
-        if(typeof pdfDedicatedBooklet==='function' && pdfDedicatedBooklet())
-          return buildDedicatedBookletFace(groupPages,pageIdx,mm2px,useHi,outputPageIndex);
         const { pw, ph, gp } = patchedGetSettings();
         const resolvedOutputIndex = Number.isInteger(outputPageIndex) ? outputPageIndex : pageIdx;
         const numberSpaceRequested = pageNumberAutoReserveEnabled()
@@ -663,7 +661,7 @@
           // side by the DIFFERENCE between this page's final margin and the
           // existing sheet margin: 10mm global + 0mm override => 0mm final.
           const baseMargins = foldCell?.baseMargins || margins;
-          const finalMargins = spine && ($('bookletSourceSize')?.checked || $('bookletBleedEnabled')?.checked)
+          const finalMargins = spine && ($('bookletSourceSize')?.checked || $('bookletBleedEnabled')?.checked || (typeof pdfDedicatedBooklet==='function' && pdfDedicatedBooklet()))
             ? {...baseMargins}
             : pageCellMargins(sourcePage, baseMargins);
           // A booklet has no gutter: the fold-facing edge of either page
@@ -686,14 +684,14 @@
           const innerY = cellY + deltaTop * mm2px;
           const innerWidthPx = innerW * mm2px;
           const innerHeightPx = innerH * mm2px;
-          const rawShift = spine && ($('bookletSourceSize')?.checked || $('bookletBleedEnabled')?.checked) ? 0 : Number($('bookletInnerShiftMm')?.value || 0);
+          const rawShift = spine && ($('bookletSourceSize')?.checked || $('bookletBleedEnabled')?.checked || (typeof pdfDedicatedBooklet==='function' && pdfDedicatedBooklet())) ? 0 : Number($('bookletInnerShiftMm')?.value || 0);
           const insideShiftPx = foldCell && Number.isFinite(rawShift)
             ? Math.max(0, Math.min(20, rawShift)) * mm2px * (column === 0 ? 1 : -1) : 0;
           // The source PDF may contain a white strip INSIDE its own page.
           // Adjust the artwork only; the assigned physical page remains fixed
           // at the fold, and neither side may paint across into its neighbour.
           context.save();
-          if (foldCell) {
+          if (foldCell && !(typeof pdfDedicatedBooklet==='function' && pdfDedicatedBooklet() && sourcePage?.pageType==='pdf')) {
             context.beginPath();
             context.rect(innerX, innerY, innerWidthPx, innerHeightPx);
             context.clip();
