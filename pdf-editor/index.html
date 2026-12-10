@@ -2303,13 +2303,21 @@ function updateDividerPreview() {
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, width, height);
   const scale = width / pw;
-  const cellW = (pw - 2 * mh - gp * (cols - 1)) / cols;
-  const cellH = (ph - 2 * mv - gp * (rows - 1)) / rows;
+  const repeated = count > 1;
+  const margins = repeated
+    ? window.PdfEditorLayoutExport?.layoutMargins?.(0) || {left:mh,right:mh,top:mv,bottom:mv}
+    : {left:mh,right:mh,top:mv,bottom:mv};
+  const cutW = pw / cols, cutH = ph / rows;
+  const cellW = repeated ? cutW - margins.left - margins.right : (pw - 2 * mh - gp * (cols - 1)) / cols;
+  const cellH = repeated ? cutH - margins.top - margins.bottom : (ph - 2 * mv - gp * (rows - 1)) / rows;
+  if (cellW <= 1 || cellH <= 1) return;
   const src = renderDividerCanvas(getDividerContent(), Math.round(Math.min(pw, ph) * scale), Math.round(Math.max(pw, ph) * scale));
   for (let i = 0; i < count; i++) {
     const col = orderLR ? i % cols : Math.floor(i / rows);
     const row = orderLR ? Math.floor(i / cols) : i % rows;
-    drawPageInCell(ctx, src, (mh + col * (cellW + gp)) * scale, (mv + row * (cellH + gp)) * scale, cellW * scale, cellH * scale, scale);
+    const x = margins.left + col * (repeated ? cutW : cellW + gp);
+    const y = margins.top + row * (repeated ? cutH : cellH + gp);
+    drawPageInCell(ctx, src, x * scale, y * scale, cellW * scale, cellH * scale, scale);
   }
 }
 

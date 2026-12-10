@@ -70,6 +70,8 @@
     const active = parsedPages.filter((page) => !page.excluded);
     const nupValue = activeNup();
     const booklet = !!$('bookletCheck')?.checked;
+    const repeatCopies = !booklet && window.PdfEditorNupRepeat?.enabled?.()
+      ? window.PdfEditorNupRepeat.count?.() || 2 : 0;
     let arranged = active;
     try {
       if (booklet && typeof bookletReorderPreview === 'function') {
@@ -100,7 +102,8 @@
       sourcePages: parsedPages.length,
       activePages: active.length,
       hiddenPages: parsedPages.length - active.length,
-      outputPages: outputPageCount(arranged),
+      outputPages: repeatCopies ? active.length : outputPageCount(arranged),
+      repeatCopies,
       nup: nupValue,
       pageOrder,
       booklet,
@@ -221,9 +224,10 @@
     const items = [
       ['원본 파일', `${data.files}개 · ${formatBytes(data.totalBytes)}`],
       ['페이지', `활성 ${data.activePages}쪽 · 숨김 ${data.hiddenPages}쪽`],
-      ['출력 예상', `${data.outputPages}쪽 · 기본 ${data.nup}장/면 · ${data.pageOrder}`],
+      ['출력 예상', data.repeatCopies ? `${data.outputPages}쪽 · 원본당 ${data.repeatCopies}개 반복` : `${data.outputPages}쪽 · 기본 ${data.nup}장/면 · ${data.pageOrder}`],
       ['용지', data.paper],
-      ['개별 여백', `좌 ${data.margins.left} · 우 ${data.margins.right} · 상 ${data.margins.top} · 하 ${data.margins.bottom}mm`],
+      [data.repeatCopies ? '재단 조각별 기본 여백' : '개별 여백', `좌 ${data.margins.left} · 우 ${data.margins.right} · 상 ${data.margins.top} · 하 ${data.margins.bottom}mm`],
+      ...(data.repeatCopies ? [['반복배치 재단', `${data.repeatCopies}등분 · 일반 배치 간격 미적용`]] : []),
       ['양면 마주보기', data.facing ? '사용 · 짝수면 좌우 교환' : '사용 안 함'],
       ['소책자', data.booklet ? '사용 · 출력 순서 재배치' : '사용 안 함'],
       ['페이지 번호', data.pageNumber],
