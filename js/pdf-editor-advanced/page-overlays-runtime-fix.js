@@ -1,4 +1,4 @@
-import { advancedState, selectedPage, emitStateChange } from './state.js';
+import { advancedState, selectedPage, emitStateChange, paperPointsForPage } from './state.js';
 
 const $ = id => document.getElementById(id);
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -204,8 +204,7 @@ async function addImageFile(file) {
     throw new Error('삽입 이미지가 너무 많습니다. 편집저장과 속도 보호를 위해 이미지 총량을 줄여 주세요.');
   }
 
-  const canvas = $('previewCanvas');
-  const rect = canvas?.getBoundingClientRect();
+  const rect = paperPointsForPage(targetPage);
   const aspect = result.height / Math.max(1, result.width);
   const width = .28;
   const height = clamp(width * aspect * ((rect?.width || 1) / Math.max(1, rect?.height || 1)), .05, .42);

@@ -27,7 +27,8 @@ def test_smart_layout_and_advanced_reuse_only_identical_original_files():
 def test_print_checker_skips_upload_only_if_its_source_is_identical():
     source = read("js/print-checker/session-persistence.js")
     assert "target.file === currentSourceFile" in source
-    assert "if (!reused) await storage.ref(storagePath).put" in source
+    assert "if (!reused) await (window.uploadSessionSourceWithApproval" in source
+    assert "async () => await storage.ref(storagePath).put(currentSourceFile" in source
     assert "if (!committed && storage && !reused) await cleanupStoragePaths([storagePath], storage)" in source
     assert "await db.runTransaction(async transaction" in source
     assert "loadedSession = {uid:window.auth.currentUser.uid,docId" in source

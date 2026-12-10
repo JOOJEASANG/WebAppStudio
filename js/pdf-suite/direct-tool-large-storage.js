@@ -25,10 +25,11 @@
     el.className='pdfud-status show'+(error?' error':'');
   }
   function download(blob,name){
-    const url=URL.createObjectURL(blob);
+    const remote=blob?.delivery==='storage';
+    const url=remote?blob.download_url:URL.createObjectURL(blob);
     const a=document.createElement('a');
-    a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
-    setTimeout(()=>URL.revokeObjectURL(url),60000);
+    a.href=url;a.download=remote?(blob.filename||name):name;a.rel='noopener';document.body.appendChild(a);a.click();a.remove();
+    if(!remote)setTimeout(()=>URL.revokeObjectURL(url),60000);
   }
   async function readError(resp){
     try{const data=await resp.clone().json();return data.detail||data.message||`서버 오류 (${resp.status})`;}
@@ -94,14 +95,13 @@
   }
   async function deliveryBlob(resp,storage){
     const type=resp.headers.get('content-type')||'';
-    if(!type.includes('application/json'))return resp.blob();
+    if(!type.includes('application/json')){const blob=await resp.blob();if(!blob.size)throw new Error('완성 PDF 파일이 비어 있습니다.');return blob;}
     const data=await resp.json();
     if(data?.delivery!=='storage'||!data.download_url)throw new Error('완성 PDF 다운로드 정보가 올바르지 않습니다.');
-    const out=await fetch(data.download_url,{cache:'no-store'});
-    if(!out.ok)throw new Error('완성 PDF를 내려받지 못했습니다.');
-    const blob=await out.blob();
-    if(data.storage_path){storage.ref(data.storage_path).delete().catch(()=>{});}
-    return{blob,data};
+    const url=new URL(data.download_url);
+    if(url.protocol!=='https:'||url.username||url.password||!(url.hostname==='firebasestorage.googleapis.com'||url.hostname==='storage.googleapis.com'||url.hostname.endsWith('.storage.googleapis.com')))throw new Error('안전하지 않은 PDF 다운로드 주소입니다.');
+    // Native attachment download avoids CORS and whole-file buffering. Server TTL cleans up the result.
+    return {...data,download_url:url.href};
   }
 
   function paramsFor(type,root){
@@ -190,7 +190,10 @@
       if(type==='background-crop')name=`${filenameBase(file)}_배경및여백제거.pdf`;
       download(blob,name);
       root.querySelector('.pdfud-result').innerHTML=`<div class="pdfud-empty"><div><strong style="display:block;color:#166534;font-size:15px">완료</strong><p>${esc(name)} 다운로드가 시작되었습니다.</p></div></div>`;
-      setStatus(root,'대용량 Storage 처리가 완료되었습니다.');
+      if(delivered?.delivery==='storage'){
+        const link=document.createElement('a');link.href=delivered.download_url;link.download=delivered.filename||name;link.rel='noopener';link.textContent='자동 저장이 시작되지 않으면 PDF 다운로드';root.querySelector('.pdfud-result').appendChild(link);
+      }
+      setStatus(root,'대용량 PDF 생성 및 다운로드 요청이 완료되었습니다.');
     }finally{
       if(uploaded)ref.delete().catch(()=>{});
     }

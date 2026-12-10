@@ -163,12 +163,15 @@
       <div class="workspace-toolbar">
         <div id="selectionLabel">PDF를 불러오면 편집 화면이 표시됩니다.</div>
         <div class="toolbar-actions">
+          <button id="workspaceEditViewBtn" type="button" aria-pressed="true">전체 편집 보기</button>
+          <button id="workspaceOutputViewBtn" type="button" aria-pressed="false">출력 결과 보기</button>
           <button id="zoomOutBtn" type="button">−</button>
           <span id="zoomLabel">맞춤</span>
           <button id="zoomInBtn" type="button">＋</button>
           <button id="zoomFitBtn" type="button">맞춤</button>
         </div>
       </div>
+      <div id="workspaceOverflowNotice" role="status" hidden></div>
       <div id="previewScroll" class="preview-scroll">
         <div id="emptyState" class="empty-state">
           <strong>PDF 고급 편집</strong>

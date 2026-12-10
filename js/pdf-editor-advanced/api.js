@@ -26,7 +26,8 @@ export async function readDelivery(response) {
   let url;
   try { url = new URL(delivery.download_url); }
   catch (_) { throw new Error('완성 PDF 다운로드 주소가 올바르지 않습니다.'); }
-  if (url.protocol !== 'https:') throw new Error('안전한 PDF 다운로드 주소가 아닙니다.');
+  const allowedHost = url.hostname === 'firebasestorage.googleapis.com' || url.hostname === 'storage.googleapis.com' || url.hostname.endsWith('.storage.googleapis.com');
+  if (url.protocol !== 'https:' || !allowedHost || url.username || url.password) throw new Error('안전한 PDF 다운로드 주소가 아닙니다.');
   return { delivery: 'storage', download_url: url.href,
     filename: String(delivery.filename || 'advanced-edited.pdf'),
     expires_at: String(delivery.expires_at || '') };
