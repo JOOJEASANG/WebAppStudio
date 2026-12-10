@@ -440,6 +440,49 @@ def create_stage_upload(uid):
     return _attach_request_id(response)
 
 
+@pdf_bp.route("/session-stage-upload", methods=["POST"])
+@require_auth
+def create_session_stage_upload(uid):
+    """Issue an immutable owner-only session upload when Storage SDK rejects it."""
+    if getattr(g, "program_id", None) != "pdf-editor" or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", uid):
+        return _error_response("관리자 승인 정보를 확인할 수 없습니다.", 403, "PDF_SESSION_ACCESS_DENIED")
+    origin = request.headers.get("Origin", "")
+    if not re.fullmatch(r"https://program-tool(?:--[A-Za-z0-9-]+)?[.]web[.]app|https://program-tool[.]firebaseapp[.]com", origin):
+        return _error_response("허용되지 않은 업로드 출처입니다.", 403, "PDF_SESSION_ORIGIN_DENIED")
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return _error_response("업로드 요청이 올바르지 않습니다.", 400, "PDF_SESSION_INVALID_REQUEST")
+    session_id = body.get("session_id")
+    file_name = body.get("file_name")
+    kind = body.get("kind")
+    size = body.get("size_bytes")
+    if not isinstance(session_id, str) or not re.fullmatch(r"[a-f0-9]{32}", session_id) or not isinstance(file_name, str):
+        return _error_response("저장 경로가 올바르지 않습니다.", 400, "PDF_SESSION_INVALID_REQUEST")
+    if kind == "pdf" and re.fullmatch(r"src_[0-9]{1,2}[.]pdf", file_name):
+        root, purpose, mime, limit = "pdf_sessions", "pdf-session-source", "application/pdf", _SESSION_MAX_FILE_BYTES
+    elif kind == "checker" and re.fullmatch(r"source[.](pdf|png|jpg|webp)", file_name):
+        mime = {"pdf": "application/pdf", "png": "image/png", "jpg": "image/jpeg", "webp": "image/webp"}[file_name.rsplit(".", 1)[1]]
+        root, purpose, limit = "print_checker_sessions", "print-checker-session-source", 200 * 1024 * 1024
+    else:
+        return _error_response("지원하지 않는 저장 파일입니다.", 400, "PDF_SESSION_INVALID_REQUEST")
+    if type(size) is not int or not 0 < size <= limit:
+        return _error_response("원본 파일 저장 용량을 초과했습니다.", 413, "PDF_SESSION_SIZE_LIMIT")
+    path = f"{root}/{uid}/{session_id}/{file_name}"
+    try:
+        blob = _bucket().blob(path)
+        blob.metadata = {"ownerUid": uid, "purpose": purpose, "sessionId": session_id,
+                         "firebaseStorageDownloadTokens": str(uuid.uuid4())}
+        url = blob.create_resumable_upload_session(
+            content_type=mime, size=size, origin=origin, if_generation_match=0, timeout=30,
+        )
+    except Exception:
+        logger.error("PDF session upload authorization failed")
+        return _error_response("서버 승인 저장 주소를 발급하지 못했습니다.", 503, "PDF_SESSION_STAGE_FAILED")
+    response = jsonify({"storage_path": path, "upload_url": url})
+    response.headers["Cache-Control"] = "no-store"
+    return _attach_request_id(response)
+
+
 @pdf_bp.route("/process-storage", methods=["POST"])
 @require_auth
 def process_storage(uid):
