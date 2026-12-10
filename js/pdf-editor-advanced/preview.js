@@ -218,7 +218,7 @@ function drawAlignedText(ctx, text, x0, x1, y, align, size, color) {
   ctx.restore();
 }
 
-function drawOverlays(ctx, page, scaleX, scaleY) {
+function drawOverlays(ctx, page, scaleX, scaleY, paperWidth, paperHeight) {
   const index = advancedState.pages.findIndex(item => item.id === page.id);
   const number = index + 1;
   const total = advancedState.pages.length;
@@ -231,9 +231,9 @@ function drawOverlays(ctx, page, scaleX, scaleY) {
     const rightMargin = Math.max(hf.margin, margin.right) * PT_PER_MM * scaleX;
     const fontPx = hf.fontSize * scaleY;
     const left = marginX;
-    const right = ctx.canvas.width - rightMargin;
+    const right = paperWidth - rightMargin;
     const topY = marginY;
-    const bottomY = Math.max(0, ctx.canvas.height - marginY - fontPx * 1.5);
+    const bottomY = Math.max(0, paperHeight - marginY - fontPx * 1.5);
     const headerLeft = facingEven ? hf.headerRight : hf.headerLeft;
     const headerRight = facingEven ? hf.headerLeft : hf.headerRight;
     const footerLeft = facingEven ? hf.footerRight : hf.footerLeft;
@@ -259,9 +259,9 @@ function drawOverlays(ctx, page, scaleX, scaleY) {
     const leftGapX = Math.max(pn.margin, margin.left) * PT_PER_MM * scaleX;
     const rightGapX = Math.max(pn.margin, margin.right) * PT_PER_MM * scaleX;
     const position = mirroredPosition(pn.position, page);
-    const y = position.startsWith('bottom') ? ctx.canvas.height - bottomGapY - fontPx * 1.45 : gapY;
+    const y = position.startsWith('bottom') ? paperHeight - bottomGapY - fontPx * 1.45 : gapY;
     const horizontal = position.split('-')[1];
-    drawAlignedText(ctx, text, leftGapX, ctx.canvas.width - rightGapX, y, horizontal === 'center' ? 'center' : horizontal, fontPx, pn.color);
+    drawAlignedText(ctx, text, leftGapX, paperWidth - rightGapX, y, horizontal === 'center' ? 'center' : horizontal, fontPx, pn.color);
   }
 }
 
@@ -289,103 +289,133 @@ function drawCropMarks(ctx, dest, scaleX, scaleY, dpr) {
   ctx.restore();
 }
 
+// All geometry is in physical points until the final display transform.
+export function workspaceGeometry(paper, dest, trim, expanded = true, content = paper) {
+  const pad = 9 * PT_PER_MM;
+  const include = expanded ? [paper, dest, ...(trim ? [trim] : [])] : [paper];
+  const overflow = {
+    left: Math.max(0, paper.x - dest.x) / PT_PER_MM,
+    top: Math.max(0, paper.y - dest.y) / PT_PER_MM,
+    right: Math.max(0, dest.x + dest.width - paper.x - paper.width) / PT_PER_MM,
+    bottom: Math.max(0, dest.y + dest.height - paper.y - paper.height) / PT_PER_MM,
+  };
+  const needsSpace = expanded && (Object.values(overflow).some(value => value > .01) || trim &&
+    (trim.x - pad < paper.x || trim.y - pad < paper.y ||
+     trim.x + trim.width + pad > paper.x + paper.width || trim.y + trim.height + pad > paper.y + paper.height));
+  const padding = expanded ? pad : 0;
+  const left = Math.min(...include.map(rect => rect.x)) - padding;
+  const top = Math.min(...include.map(rect => rect.y)) - padding;
+  const right = Math.max(...include.map(rect => rect.x + rect.width)) + padding;
+  const bottom = Math.max(...include.map(rect => rect.y + rect.height)) + padding;
+  return { x:left, y:top, width:right-left, height:bottom-top, overflow, needsSpace:!!needsSpace };
+}
+
 export async function renderPagePreview(page, canvas, options = {}) {
   if (!page || !canvas) return null;
   const sourceBase = await sourceCanvasFor(page);
   const source = drawSourceWithErase(page, sourceBase);
   const rotated = croppedRotatedCanvas(page, source);
   const out = paperPointsForPage(page);
+  const paperPt = {x:0,y:0,width:out.width,height:out.height};
+  const margin = effectiveMargins(page);
+  const contentPt = {
+    x:margin.left * PT_PER_MM, y:margin.top * PT_PER_MM,
+    width:Math.max(.01, out.width - (margin.left + margin.right)*PT_PER_MM),
+    height:Math.max(.01, out.height - (margin.top + margin.bottom)*PT_PER_MM),
+  };
+  const physical = physicalRotatedPoints(page);
+  const fitScale = isSheetLayoutMode() ? 1 : Math.min(contentPt.width / physical.width, contentPt.height / physical.height);
+  const destW = physical.width * fitScale * page.scale;
+  const destH = physical.height * fitScale * page.scale;
+  const destPt = {
+    x:contentPt.x + contentPt.width/2 + page.offsetX*PT_PER_MM - destW/2,
+    y:contentPt.y + contentPt.height/2 + page.offsetY*PT_PER_MM - destH/2,
+    width:destW,height:destH,
+  };
+  const trim = trimSizeMmForPage(page);
+  const trimPt = isSheetLayoutMode() && advancedState.paper.cropMarks && trim.width > 0 && trim.height > 0 ? {
+    x:destPt.x + (destW - trim.width*PT_PER_MM)/2,
+    y:destPt.y + (destH - trim.height*PT_PER_MM)/2,
+    width:trim.width*PT_PER_MM,height:trim.height*PT_PER_MM,
+  } : null;
+  // Companion/print previews continue to show only the physical output page.
+  const expanded = options.expanded === true;
+  const bounds = workspaceGeometry(paperPt, destPt, trimPt, expanded, contentPt);
   const zoom = clamp(options.zoom ?? advancedState.zoom ?? 1, .5, 2.5);
-  const fit = Math.min((Number(options.maxCssWidth || 900) * zoom) / out.width, (Number(options.maxCssHeight || 1250) * zoom) / out.height);
-  const cssWidth = Math.max(180, Math.round(out.width * fit));
-  const cssHeight = Math.max(180, Math.round(out.height * fit));
+  const fit = Math.min((Number(options.maxCssWidth || 900)*zoom)/bounds.width,
+    (Number(options.maxCssHeight || 1250)*zoom)/bounds.height);
+  const cssWidth = Math.max(1, Math.round(bounds.width*fit));
+  const cssHeight = Math.max(1, Math.round(bounds.height*fit));
   const dpr = clamp(window.devicePixelRatio || 1, 1, 2);
-  canvas.width = Math.round(cssWidth * dpr);
-  canvas.height = Math.round(cssHeight * dpr);
+  canvas.width = Math.max(1,Math.round(cssWidth*dpr));
+  canvas.height = Math.max(1,Math.round(cssHeight*dpr));
   canvas.style.width = `${cssWidth}px`;
   canvas.style.height = `${cssHeight}px`;
-  const ctx = canvas.getContext('2d', { alpha: false });
-  ctx.fillStyle = '#fff';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  const scaleX = canvas.width / out.width;
-  const scaleY = canvas.height / out.height;
-  const margin = effectiveMargins(page);
-  const content = {
-    x: margin.left * PT_PER_MM * scaleX,
-    y: margin.top * PT_PER_MM * scaleY,
-    width: Math.max(2, canvas.width - (margin.left + margin.right) * PT_PER_MM * scaleX),
-    height: Math.max(2, canvas.height - (margin.top + margin.bottom) * PT_PER_MM * scaleY),
-  };
-
-  let destW;
-  let destH;
-  if (isSheetLayoutMode()) {
-    const physical = physicalRotatedPoints(page);
-    destW = physical.width * scaleX * page.scale;
-    destH = physical.height * scaleY * page.scale;
-  } else {
-    const fitScale = Math.min(content.width / rotated.canvas.width, content.height / rotated.canvas.height);
-    destW = rotated.canvas.width * fitScale * page.scale;
-    destH = rotated.canvas.height * fitScale * page.scale;
-  }
-  const centerX = content.x + content.width / 2 + page.offsetX * PT_PER_MM * scaleX;
-  const centerY = content.y + content.height / 2 + page.offsetY * PT_PER_MM * scaleY;
-  const dest = { x: centerX - destW / 2, y: centerY - destH / 2, width: destW, height: destH };
-
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(content.x, content.y, content.width, content.height);
-  ctx.clip();
-  ctx.drawImage(rotated.canvas, dest.x, dest.y, dest.width, dest.height);
-  ctx.restore();
-
-  if (margin.left || margin.right || margin.top || margin.bottom) {
+  const ctx = canvas.getContext('2d', {alpha:false});
+  const scaleX = canvas.width/bounds.width;
+  const scaleY = canvas.height/bounds.height;
+  const transform = rect => ({
+    x:(rect.x-bounds.x)*scaleX,y:(rect.y-bounds.y)*scaleY,
+    width:rect.width*scaleX,height:rect.height*scaleY,
+  });
+  const paper = transform(paperPt);
+  const content = transform(contentPt);
+  const dest = transform(destPt);
+  ctx.fillStyle = expanded ? '#e2e8f0' : '#fff';
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  if (expanded) {
     ctx.save();
-    ctx.strokeStyle = 'rgba(30,100,190,.45)';
-    ctx.lineWidth = Math.max(1, dpr);
-    ctx.setLineDash([6 * dpr, 4 * dpr]);
-    ctx.strokeRect(content.x, content.y, content.width, content.height);
+    ctx.globalAlpha = .48;
+    ctx.drawImage(rotated.canvas,dest.x,dest.y,dest.width,dest.height);
     ctx.restore();
   }
-  const trim = trimSizeMmForPage(page);
-  if (isSheetLayoutMode() && advancedState.paper.cropMarks && trim.width > 0 && trim.height > 0) {
-    const trimW = trim.width * PT_PER_MM * scaleX;
-    const trimH = trim.height * PT_PER_MM * scaleY;
-    const trimRect = {
-      x: dest.x + (dest.width - trimW) / 2,
-      y: dest.y + (dest.height - trimH) / 2,
-      width: trimW,
-      height: trimH,
-    };
-    drawCropMarks(ctx, trimRect, scaleX, scaleY, dpr);
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(paper.x,paper.y,paper.width,paper.height);
+  // The final printable region never changes when display bounds expand.
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(content.x,content.y,content.width,content.height);
+  ctx.clip();
+  ctx.drawImage(rotated.canvas,dest.x,dest.y,dest.width,dest.height);
+  ctx.restore();
+  if (margin.left || margin.right || margin.top || margin.bottom) {
+    ctx.save();
+    ctx.strokeStyle='rgba(30,100,190,.45)';
+    ctx.lineWidth=Math.max(1,dpr);
+    ctx.setLineDash([6*dpr,4*dpr]);
+    ctx.strokeRect(content.x,content.y,content.width,content.height);
+    ctx.restore();
   }
-  drawOverlays(ctx, page, scaleX, scaleY);
-
+  if (trimPt) drawCropMarks(ctx,transform(trimPt),scaleX,scaleY,dpr);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(paper.x,paper.y,paper.width,paper.height);
+  ctx.clip();
+  ctx.translate(paper.x,paper.y);
+  drawOverlays(ctx,page,scaleX,scaleY,paper.width,paper.height);
+  ctx.restore();
+  if (expanded) {
+    ctx.save();
+    ctx.strokeStyle='#64748b';
+    ctx.lineWidth=Math.max(1,dpr);
+    ctx.strokeRect(paper.x,paper.y,paper.width,paper.height);
+    ctx.restore();
+  }
   const layout = {
-    pageId: page.id,
-    canvasWidth: canvas.width,
-    canvasHeight: canvas.height,
-    cssWidth,
-    cssHeight,
-    dest,
-    content,
-    cropPx: rotated.cropPx,
-    full: rotated.full,
-    rotatedWidth: rotated.canvas.width,
-    rotatedHeight: rotated.canvas.height,
-    quarterWidth: rotated.quarterWidth,
-    quarterHeight: rotated.quarterHeight,
-    rotation: rotated.rotation,
-    fineRotation: rotated.fineRotation,
+    pageId:page.id,canvasWidth:canvas.width,canvasHeight:canvas.height,cssWidth,cssHeight,
+    dest,content,paper,paperPoints:out,overflow:bounds.overflow,expanded,
+    cropPx:rotated.cropPx,full:rotated.full,rotatedWidth:rotated.canvas.width,
+    rotatedHeight:rotated.canvas.height,quarterWidth:rotated.quarterWidth,quarterHeight:rotated.quarterHeight,
+    rotation:rotated.rotation,fineRotation:rotated.fineRotation,
   };
-  if (options.trackLayout) lastLayout = layout;
+  if (options.trackLayout) lastLayout=layout;
   return layout;
 }
 
-export async function renderSelectedPreview(canvas) {
-  const page = selectedPage();
-  if (!page) { lastLayout = null; return null; }
-  return renderPagePreview(page, canvas, { trackLayout: true });
+export async function renderSelectedPreview(canvas, { expanded = true } = {}) {
+  const page=selectedPage();
+  if (!page) { lastLayout=null; return null; }
+  return renderPagePreview(page,canvas,{trackLayout:true,expanded});
 }
 
 export function currentLayout() { return lastLayout; }
