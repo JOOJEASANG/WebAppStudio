@@ -12,6 +12,10 @@ permissions:
   pull-requests: write
   id-token: write
 
+concurrency:
+  group: firebase-preview-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   preview:
     runs-on: ubuntu-latest
@@ -77,41 +81,13 @@ jobs:
           bash scripts/firebase_ci.sh hosting:channel:list \
             --project program-tool \
             --json > /tmp/firebase-channels.json
-          python3 - "$CURRENT_CHANNEL" <<'PY' > /tmp/firebase-stale-channels.txt
-          import json
-          import sys
-          from pathlib import Path
-
-          current = sys.argv[1]
-          data = json.loads(Path('/tmp/firebase-channels.json').read_text())
-          channels = (data.get('result') or {}).get('channels') or []
-          candidates = []
-          for channel in channels:
-              if not isinstance(channel, dict):
-                  continue
-              name = str(channel.get('name') or '')
-              if '/channels/' not in name:
-                  continue
-              channel_id = name.rsplit('/channels/', 1)[-1].split('/', 1)[0]
-              if not channel_id.startswith('pr-') or channel_id == current:
-                  continue
-              timestamp = str(
-                  channel.get('expireTime')
-                  or channel.get('updateTime')
-                  or channel.get('createTime')
-                  or ''
-              )
-              candidates.append((timestamp, channel_id))
-
-          for _, channel_id in sorted(candidates)[:10]:
-              print(channel_id)
-          PY
+          python3 scripts/firebase_preview_channels.py expired /tmp/firebase-channels.json "$CURRENT_CHANNEL" > /tmp/firebase-stale-channels.txt
           while IFS= read -r CHANNEL; do
             [ -z "$CHANNEL" ] && continue
             echo "Deleting stale Firebase preview channel: $CHANNEL"
             bash scripts/firebase_ci.sh hosting:channel:delete "$CHANNEL" \
               --project program-tool \
-              --force
+              --force || echo "::warning::Expired preview channel could not be deleted: $CHANNEL"
           done < /tmp/firebase-stale-channels.txt
 
       - name: Firebase 미리보기 채널 배포
@@ -133,25 +109,16 @@ jobs:
             exit "$STATUS"
           fi
 
-          bash scripts/firebase_ci.sh hosting:channel:list \
-            --project program-tool \
-            --json > /tmp/firebase-channels-after.json
-          URL=$(python3 - "$CHANNEL" <<'PY'
-          import json
-          import sys
-          from pathlib import Path
-
-          wanted = sys.argv[1]
-          data = json.loads(Path('/tmp/firebase-channels-after.json').read_text())
-          channels = (data.get('result') or {}).get('channels') or []
-          for channel in channels:
-              name = str(channel.get('name') or '')
-              channel_id = name.rsplit('/channels/', 1)[-1].split('/', 1)[0] if '/channels/' in name else ''
-              if channel_id == wanted and channel.get('url'):
-                  print(channel['url'])
-                  break
-          PY
-          )
+          URL=""
+          for ATTEMPT in 1 2 3 4 5; do
+            if bash scripts/firebase_ci.sh hosting:channel:list --project program-tool --json > /tmp/firebase-channels-after.json; then
+              URL=$(python3 scripts/firebase_preview_channels.py url /tmp/firebase-channels-after.json "$CHANNEL" || true)
+            fi
+            [ -n "$URL" ] && break
+            URL=$(python3 scripts/firebase_preview_channels.py deploy-url /tmp/deploy_result.json "$CHANNEL" || true)
+            [ -n "$URL" ] && break
+            [ "$ATTEMPT" -eq 5 ] || sleep 3
+          done
           if [ -z "$URL" ]; then
             echo "Firebase preview URL was not returned from channel list." >&2
             exit 1
@@ -210,25 +177,16 @@ jobs:
             exit "$REDEPLOY_STATUS"
           fi
 
-          bash scripts/firebase_ci.sh hosting:channel:list \
-            --project program-tool \
-            --json > /tmp/firebase-channels-recovered.json
-          RECOVERY_URL=$(python3 - "$RECOVERY_CHANNEL" <<'PY'
-          import json
-          import sys
-          from pathlib import Path
-
-          wanted = sys.argv[1]
-          data = json.loads(Path('/tmp/firebase-channels-recovered.json').read_text())
-          channels = (data.get('result') or {}).get('channels') or []
-          for channel in channels:
-              name = str(channel.get('name') or '')
-              channel_id = name.rsplit('/channels/', 1)[-1].split('/', 1)[0] if '/channels/' in name else ''
-              if channel_id == wanted and channel.get('url'):
-                  print(channel['url'])
-                  break
-          PY
-          )
+          RECOVERY_URL=""
+          for ATTEMPT in 1 2 3 4 5; do
+            if bash scripts/firebase_ci.sh hosting:channel:list --project program-tool --json > /tmp/firebase-channels-recovered.json; then
+              RECOVERY_URL=$(python3 scripts/firebase_preview_channels.py url /tmp/firebase-channels-recovered.json "$RECOVERY_CHANNEL" || true)
+            fi
+            [ -n "$RECOVERY_URL" ] && break
+            RECOVERY_URL=$(python3 scripts/firebase_preview_channels.py deploy-url /tmp/firebase-redeploy-result.json "$RECOVERY_CHANNEL" || true)
+            [ -n "$RECOVERY_URL" ] && break
+            [ "$ATTEMPT" -eq 5 ] || sleep 3
+          done
           if [ -z "$RECOVERY_URL" ]; then
             echo "Firebase recovery preview URL was not returned." >&2
             exit 1
