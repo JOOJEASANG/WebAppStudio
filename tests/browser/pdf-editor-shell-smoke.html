@@ -122,7 +122,7 @@
         assert(visible(document.getElementById('sb-upload')),'file upload must stay visible');
         assert(visible(document.getElementById('sb-paper')),'paper settings must stay visible');
         assert(visible(document.getElementById('sb-nup')),'N-up settings must stay visible');
-        assert(aside.querySelector('#paperSection').compareDocumentPosition(aside.querySelector('#nupSection'))&Node.DOCUMENT_POSITION_FOLLOWING,'paper settings should precede N-up');
+        assert(aside.querySelector('#nupSection').compareDocumentPosition(aside.querySelector('#paperSection'))&Node.DOCUMENT_POSITION_FOLLOWING,'N-up should precede paper settings');
         assert(getComputedStyle(document.getElementById('outputSection')).position==='sticky','PDF save controls should stay sticky');
         assert(!document.querySelector('.ps-sidebar-toggle'),'legacy sidebar toggle was mounted');
         assert(!document.querySelector('.ps-tool-rail'),'legacy editor tool rail was mounted');

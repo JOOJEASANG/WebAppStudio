@@ -45,7 +45,7 @@ def test_pdf_workspace_separates_print_setup_and_page_management_with_accessible
         "flex-wrap:nowrap!important",
         ".sec.pdf-ui-closed>.sec-body.hidden{display:none!important}",
         "#thumbSection>#sb-pages.hidden{display:none!important}",
-        "const defaultSections=new Set(['upload','paper','nup','output']);",
+        "const defaultSections=new Set(['upload','nup','paper','output']);",
         "document.addEventListener('keydown',blockToggle,true)",
         ".ps-sidebar-toggle",
         "pdf-output-dock-v2",
