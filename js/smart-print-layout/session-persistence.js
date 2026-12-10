@@ -76,6 +76,34 @@
     }
   }
 
+  const SESSION_CONTROL_IDS = [
+    'numberingEnabled', 'numberingStart', 'numberingEnd', 'numberingPrefix',
+    'numberingFormat', 'numberingFont', 'numberingFontSize', 'numberingPosition',
+    'numberingTransparent', 'numberingMarginX', 'numberingMarginY', 'trimGuideEnabled',
+  ];
+
+  function captureAdditionalControls() {
+    const values = {};
+    for (const id of SESSION_CONTROL_IDS) {
+      const control = $(id);
+      if (control) values[id] = control.type === 'checkbox' ? control.checked : control.value;
+    }
+    return values;
+  }
+
+  function restoreAdditionalControls(values) {
+    if (!values || typeof values !== 'object') return;
+    for (const id of SESSION_CONTROL_IDS) {
+      const control = $(id);
+      if (!control || !Object.prototype.hasOwnProperty.call(values, id)) continue;
+      if (control.type === 'checkbox') control.checked = values[id] === true;
+      else if (control.tagName !== 'SELECT' || [...control.options].some(option => option.value === String(values[id]))) control.value = String(values[id]);
+    }
+    for (const id of SESSION_CONTROL_IDS) {
+      if (Object.prototype.hasOwnProperty.call(values, id)) $(id)?.dispatchEvent(new Event('change', {bubbles:true}));
+    }
+  }
+
   function captureSettings() {
     return {
       paperPreset: $('paperPreset')?.value || 'a3',
@@ -102,6 +130,7 @@
       version: 1,
       fileNames: items.map(item => String(item.name || item.file?.name || 'source.pdf').slice(0, 180)),
       settings: captureSettings(),
+      additionalControls: captureAdditionalControls(),
     };
   }
 
@@ -113,7 +142,7 @@
     const totalBytes = files.reduce((sum, file) => sum + Number(file?.size || 0), 0);
     if (totalBytes > MAX_TOTAL_BYTES) throw new Error('원본 PDF 전체 합계는 최대 800MB까지 저장할 수 있습니다.');
     const serialized = JSON.stringify(state);
-    if (serialized.length > 850000) throw new Error('편집 설정이 너무 커서 저장할 수 없습니다.');
+    if (new TextEncoder().encode(serialized).byteLength > 780 * 1024) throw new Error('편집 설정이 너무 커서 저장할 수 없습니다.');
     return { totalBytes, serialized };
   }
 
@@ -397,6 +426,9 @@
       input.files = transfer.files;
       input.dispatchEvent(new Event('change', { bubbles: true }));
       await waitForImport(files.length);
+      // Import/reset hooks may rewrite the options. Restore after import too.
+      applySavedSettings(saved.settings);
+      restoreAdditionalControls(saved.additionalControls);
       api.recalculate?.();
       loadedSession = {uid: window.auth.currentUser.uid, docId, sessionId: data.sessionId,
         name: String(data.name || '스마트 인쇄배치'), storagePaths: [...paths],
