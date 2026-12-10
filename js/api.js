@@ -369,12 +369,12 @@ async function apiProcessPdf(files, settings, options = {}) {
     for (let i = 0; i < files.length; i++) {
       if (controller.signal.aborted) throw _makeAbortError();
       const savedPath = forceFreshSources ? null : saved?.paths?.[i];
-      if (reuseSources && savedPath) {
+      if (reuseSources && savedPath && !storagePaths.includes(savedPath)) {
         storagePaths.push(savedPath);
         continue;
       }
       const existing = reuseSources && !forceFreshSources ? _pdfEditorExportInputs.get(files[i]) : null;
-      if (existing?.uid === uid && existing.path) {
+      if (existing?.uid === uid && existing.path && !storagePaths.includes(existing.path)) {
         storagePaths.push(existing.path);
         continue;
       }
@@ -419,7 +419,7 @@ async function apiProcessPdf(files, settings, options = {}) {
     const detail = await resp.clone().json().catch(() => null);
     const msg = await _readApiError(resp, `서버 오류 (${resp.status})`);
     trace = detail?.request_id || '';
-    if (attempt === 0 && reuseSources && resp.status === 404 && detail?.code === 'PDF_STORAGE_FILE_NOT_FOUND') {
+    if (attempt === 0 && reuseSources && ((resp.status === 404 && detail?.code === 'PDF_STORAGE_FILE_NOT_FOUND') || (resp.status === 403 && detail?.code === 'PDF_STORAGE_PATH_FORBIDDEN' && saved?.docId) || (resp.status === 400 && detail?.code === 'PDF_DUPLICATE_STORAGE_PATH'))) {
       for (const [file, cached] of _pdfEditorExportInputs) {
         if (storagePaths.includes(cached.path)) _pdfEditorExportInputs.delete(file);
       }
