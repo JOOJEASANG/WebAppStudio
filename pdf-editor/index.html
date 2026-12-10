@@ -1040,7 +1040,7 @@
 <script src="../js/firebase-config.js"></script>
 <script defer src="../js/shared-paper-favorites.js?v=20261124-1"></script>
 <script defer src="../js/pdf-editor/booklet-mode-tabs.js?v=20261202-1"></script>
-<script>const storage = firebase.storage();</script>
+<!-- Firebase Storage is initialized in firebase-config.js. -->
 <script src="../js/api.js?v=20261124-export-2"></script>
 <script>
 pdfjsLib.GlobalWorkerOptions.workerSrc =
@@ -1196,8 +1196,8 @@ async function openSessionList() {
       item.querySelector('[data-action="del"]').addEventListener('click', async () => {
         if (!confirm(`"${d.name}" 세션을 삭제할까요?`)) return;
         try {
-          for (const sp of (d.storagePaths || [])) await storage.ref(sp).delete().catch(() => {});
           await db.collection('users').doc(user.uid).collection('pdf_sessions').doc(doc.id).delete();
+          for (const sp of (d.storagePaths || [])) await storage.ref(sp).delete().catch(() => {});
           item.remove();
           if (!body.querySelector('.fh-item')) body.innerHTML = '<div class="fh-empty">📂 저장된 편집이 없습니다.</div>';
         } catch(e) { alert('삭제 오류: ' + e.message); }
