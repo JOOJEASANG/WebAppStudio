@@ -379,14 +379,14 @@
         const path = `pdf_sessions/${user.uid}/${sessionId}/src_${index}.pdf`;
         storagePaths.push(path);
         uploadedPaths.push(path);
-        await storage.ref(path).put(file, {
+        await (window.uploadSessionSourceWithApproval || ((_path, _file, _metadata, upload) => upload()))(path, file, { contentType: 'application/pdf' }, async () => await storage.ref(path).put(file, {
           contentType: 'application/pdf',
           customMetadata: {
             ownerUid: user.uid,
             purpose: 'pdf-session-source',
             sessionId,
           },
-        });
+        }));
       }
 
       setStatus('상태 저장 중...', '#6b7280');
