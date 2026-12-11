@@ -3,7 +3,11 @@ from __future__ import annotations
 
 import logging
 
-from flask import Blueprint, jsonify
+from flask import Blueprint, jsonify, request
+from datetime import datetime, timezone
+from firebase_admin import firestore
+from services.pdf_cost_guard import daily_limit, COLLECTION as PDF_COLLECTION
+from services.usage_limits import policy_ref, stats_ref, read_data, effective_limit, validate_policy, member_count, period_stamp
 
 from services.ai_usage_metrics import load_program_studio_image_summary
 from services.ai_usage_guard import AiUsageGuardError, _budget_limits
@@ -96,3 +100,52 @@ def ai_costs(uid):
                 "tracking_available": tracking_available,
             }
         )
+
+@admin_ai_usage_bp.route("/usage-limits", methods=["GET", "POST"])
+@require_admin
+def usage_limits(uid):
+    """Read or replace a global/member override; server caps remain authoritative."""
+    target = request.args.get("member", "").strip()
+    if len(target) > 128 or "/" in target:
+        return jsonify({"detail": "회원 ID가 올바르지 않습니다."}), 400
+    try:
+        ceilings = {"pdf_daily": daily_limit()}
+        for kind in ("image", "layout"):
+            ceilings.update({f"{kind}_{period}": value for period, value in _budget_limits(kind).items()})
+        ceilings = {key: value for key, value in ceilings.items() if value > 0}
+        db = firestore.client()
+        if target and not db.collection("user_permissions").document(target).get().exists:
+            return jsonify({"detail": "등록된 회원이 아닙니다."}), 404
+        global_config = read_data(policy_ref(db))
+        global_limits = {k: effective_limit(global_config, k, v) for k, v in ceilings.items()}
+        allowed = global_limits if target else ceilings
+        ref = policy_ref(db, target or None)
+        if request.method == "POST":
+            payload = request.get_json(silent=True)
+            try:
+                clean = validate_policy(payload, allowed)
+            except ValueError as exc:
+                return jsonify({"detail": str(exc)}), 400
+            ref.set(clean)
+            if not target:
+                global_limits = {k: effective_limit(clean, k, v) for k, v in ceilings.items()}
+        config = read_data(ref)
+        effective = {k: effective_limit(config, k, v) for k, v in allowed.items()}
+        now = datetime.now(timezone.utc)
+        usage = {}
+        if target:
+            state = read_data(stats_ref(db, target))
+            usage = {k: member_count(state, k, now) for k in effective}
+        else:
+            for k in effective:
+                if k == "pdf_daily":
+                    state = read_data(db.collection(PDF_COLLECTION).document("server-jobs"))
+                    usage[k] = state.get("count", 0) if state.get("day") == period_stamp(now, k) else 0
+                else:
+                    kind, period = k.split("_")
+                    state = read_data(db.collection("_system_ai_usage_guards").document(f"{kind}-{period}-{period_stamp(now, k)}"))
+                    usage[k] = state.get("request_count", 0)
+        return jsonify({"limits": effective, "ceilings": allowed, "usage": usage, "member": target})
+    except Exception:
+        logger.exception("Usage policy management failed")
+        return jsonify({"detail": "사용량 설정을 확인할 수 없습니다."}), 503
