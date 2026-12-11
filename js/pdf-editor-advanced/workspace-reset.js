@@ -20,6 +20,7 @@ const DEFAULT_HEADER_FOOTER = {
   fontSize: 10,
   color: '#333333',
   margin: 8,
+  startPage: 1, endPage: null, applyTo: 'all',
 };
 const DEFAULT_PAGE_NUMBERS = {
   enabled: false,
@@ -30,6 +31,7 @@ const DEFAULT_PAGE_NUMBERS = {
   color: '#333333',
   margin: 5,
   excludeFirst: false,
+  startPage: 1, endPage: null, applyTo: 'all', autoReserve: false,
 };
 
 function setValue(id, value) {
@@ -123,7 +125,7 @@ function resetWorkspace() {
   advancedState.pages.forEach(resetPage);
   Object.assign(advancedState.paper, DEFAULT_PAPER);
   Object.assign(advancedState.margins, DEFAULT_MARGINS);
-  Object.assign(advancedState.headerFooter, DEFAULT_HEADER_FOOTER);
+  Object.assign(advancedState.headerFooter, DEFAULT_HEADER_FOOTER, { sections: [] });
   Object.assign(advancedState.pageNumbers, DEFAULT_PAGE_NUMBERS);
   advancedState.eraseMode = false;
   advancedState.zoom = 1;

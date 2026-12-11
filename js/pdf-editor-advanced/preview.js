@@ -238,7 +238,7 @@ function drawOverlays(ctx, page, scaleX, scaleY, paperWidth, paperHeight) {
     const left = marginX;
     const right = paperWidth - rightMargin;
     const topY = marginY;
-    const bottomY = Math.max(0, paperHeight - marginY - fontPx * 1.5);
+    const bottomY = Math.max(0, paperHeight - marginY - fontPx * 1.6);
     const headerLeft = facingEven ? values.headerRight : values.headerLeft;
     const headerRight = facingEven ? values.headerLeft : values.headerRight;
     const footerLeft = facingEven ? values.footerRight : values.footerLeft;
@@ -265,7 +265,7 @@ function drawOverlays(ctx, page, scaleX, scaleY, paperWidth, paperHeight) {
     const leftGapX = Math.max(pn.margin, margin.left) * PT_PER_MM * scaleX;
     const rightGapX = Math.max(pn.margin, margin.right) * PT_PER_MM * scaleX;
     const position = mirroredPosition(pn.position, page);
-    const y = position.startsWith('bottom') ? paperHeight - bottomGapY - fontPx * 1.45 : gapY;
+    const y = position.startsWith('bottom') ? paperHeight - bottomGapY - fontPx * 1.6 : gapY;
     const horizontal = position.split('-')[1];
     drawAlignedText(ctx, text, leftGapX, paperWidth - rightGapX, y, horizontal === 'center' ? 'center' : horizontal, fontPx, pn.color);
   }

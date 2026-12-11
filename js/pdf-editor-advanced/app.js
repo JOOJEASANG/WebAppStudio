@@ -9,6 +9,7 @@ import {
   emitHistoryChange,
   resetAllState,
   serializeSettings,
+  reservedContentMargins,
 } from './state.js';
 import {
   clearPreviewCache,
@@ -107,10 +108,11 @@ function validateMargins() {
   for(const [label, settings] of [['머리말·꼬리말',advancedState.headerFooter],['페이지 번호',advancedState.pageNumbers]]) {
     if(settings.endPage!=null && settings.endPage<settings.startPage) throw new Error(label+' 적용 끝 페이지가 시작 페이지보다 작습니다.');
   }
-  for (const page of advancedState.pages) {
+  for (const [index,page] of advancedState.pages.entries()) {
     const out = outputPoints(page);
-    const leftRight = (advancedState.margins.left + advancedState.margins.right) * PT_PER_MM;
-    const topBottom = (advancedState.margins.top + advancedState.margins.bottom) * PT_PER_MM;
+    const margins=reservedContentMargins(advancedState.margins,advancedState.pageNumbers,index+1,advancedState.pages.length);
+    const leftRight = (margins.left + margins.right) * PT_PER_MM;
+    const topBottom = (margins.top + margins.bottom) * PT_PER_MM;
     if (leftRight >= out.width - 2 || topBottom >= out.height - 2) {
       throw new Error('여백 합계가 페이지 크기보다 큽니다. 여백 값을 줄여 주세요.');
     }
@@ -544,7 +546,7 @@ function bindUi() {
   });
 
   window.addEventListener('pdf-advanced-history-change',syncHistoryButtons);
-  window.addEventListener('pdf-advanced-state-change',()=>{syncHistoryButtons();updatePageCount();});
+  window.addEventListener('pdf-advanced-state-change',event=>{syncHistoryButtons();updatePageCount();if(event.detail?.reason==='workspace-reset')syncAdditionalOverlayControls();});
 }
 
 async function initialize() {
