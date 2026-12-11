@@ -359,15 +359,18 @@ def _clean_background_document(
     source: fitz.Document, output: fitz.Document, strength: str, *,
     max_pages: int | None = None, max_pixels: int | None = None,
     max_page_pixels: int | None = None, max_encoded_bytes: int | None = None,
-    image_transform=None, image_cleaner=None,
+    image_transform=None, image_cleaner=None, dpi: int | None = None,
 ) -> int:
+    dpi = BACKGROUND_DPI if dpi is None else dpi
+    if dpi not in (160, 300, 600):
+        raise ValueError("해상도는 160, 300, 600dpi 중 선택하세요.")
     page_limit = MAX_BACKGROUND_PAGES if max_pages is None else max_pages
     pixel_limit = MAX_BACKGROUND_PIXELS if max_pixels is None else max_pixels
     if source.page_count > page_limit:
         raise ValueError(f"배경색 제거는 최대 {page_limit}페이지까지 처리할 수 있습니다.")
     projected_pixels = 0
     for page in source:
-        page_pixels = math.ceil(page.rect.width * BACKGROUND_DPI / 72) * math.ceil(page.rect.height * BACKGROUND_DPI / 72)
+        page_pixels = math.ceil(page.rect.width * dpi / 72) * math.ceil(page.rect.height * dpi / 72)
         if max_page_pixels is not None and page_pixels > max_page_pixels:
             raise ValueError("한 페이지의 렌더링 크기가 너무 큽니다. 대형 페이지를 분리해 주세요.")
         projected_pixels += page_pixels
@@ -378,7 +381,7 @@ def _clean_background_document(
     encoded_bytes = 0
     for page in source:
         pixmap = page.get_pixmap(
-            dpi=BACKGROUND_DPI,
+            dpi=dpi,
             colorspace=fitz.csRGB,
             alpha=False,
             annots=True,
@@ -389,8 +392,8 @@ def _clean_background_document(
                 if image_transform is not None:
                     image_transform(cleaned, page.rect)
                 cleaned.save(
-                    jpeg_buffer, format="JPEG", quality=90, optimize=True,
-                    dpi=(BACKGROUND_DPI, BACKGROUND_DPI),
+                    jpeg_buffer, format="JPEG", quality=90 if dpi == 160 else 95, optimize=True,
+                    subsampling=2 if dpi == 160 else 0, dpi=(dpi, dpi),
                 )
                 jpeg = jpeg_buffer.getvalue()
                 encoded_bytes += len(jpeg)

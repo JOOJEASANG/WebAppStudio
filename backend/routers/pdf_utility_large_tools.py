@@ -55,7 +55,13 @@ def _delete_input(path: str) -> None:
 
 def _page_is_blank(page: fitz.Page) -> bool:
     """Conservatively treat a page as blank only when it has no visible primitives."""
-    if (page.get_text("text") or "").strip():
+    try:
+        # Never discard interactive or annotated pages, even if visually empty.
+        if page.first_annot is not None or page.first_widget is not None or page.get_links():
+            return False
+        if (page.get_text("text") or "").strip():
+            return False
+    except Exception:
         return False
     try:
         if page.get_images(full=True):

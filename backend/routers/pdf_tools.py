@@ -425,7 +425,12 @@ def decrypt(uid):
 
 
 def _is_blank(page: fitz.Page, threshold: float = 0.005) -> bool:
-    if page.get_text("text").strip():
+    try:
+        if page.first_annot is not None or page.first_widget is not None or page.get_links() or page.get_drawings():
+            return False
+        if page.get_text("text").strip():
+            return False
+    except Exception:
         return False
     pixmap = page.get_pixmap(dpi=72, alpha=False, colorspace=fitz.csRGB)
     samples = pixmap.samples
@@ -433,14 +438,15 @@ def _is_blank(page: fitz.Page, threshold: float = 0.005) -> bool:
     if count == 0:
         return True
     non_white = 0
-    step = max(1, count // 5000)
+    step = 1
     for index in range(0, count, step):
         offset = index * 3
         red, green, blue = samples[offset], samples[offset + 1], samples[offset + 2]
         if red < 240 or green < 240 or blue < 240:
             non_white += 1
     sampled = max(1, count // step)
-    return (non_white / sampled) < threshold
+    # A small printed mark must not be lost through a percentage threshold.
+    return non_white == 0
 
 
 @pdf_tools_bp.route("/remove-blank", methods=["POST"])
