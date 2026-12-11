@@ -8,7 +8,6 @@
   <script src="/js/print-specialists/ui.js"></script>
   <script src="/js/print-specialists/variable-data.js"></script>
   <script src="/js/print-specialists/scan-cleanup.js"></script>
-  <script src="/js/print-specialists/duplex-align.js"></script>
   <script>
   (async function(){
     const result=document.getElementById('result');
@@ -19,20 +18,14 @@
       if(document.getElementById('printSpecialistOverlay'))throw Error('dialog should not be mounted before first click');
       const sidebarButton=document.getElementById('pvLaunch');
       const duplexButton=document.getElementById('dxLaunch');
-      if(!sidebarButton||!duplexButton)throw Error('specialist launch buttons missing');
+      if(!sidebarButton||duplexButton)throw Error('remaining specialist button missing or deleted duplex button present');
       if(!document.getElementById('printSpecialistStyle'))throw Error('specialist CSS not installed at initial render');
       const printStyle=getComputedStyle(sidebarButton);
-      const duplexStyle=getComputedStyle(duplexButton);
       if(printStyle.backgroundColor!=='rgb(236, 254, 255)'||printStyle.borderRadius!=='10px'||printStyle.display!=='block')throw Error('smart print initial button unstyled: '+printStyle.backgroundColor);
-      if(duplexStyle.backgroundColor!=='rgb(236, 254, 255)')throw Error('PDF editor initial button unstyled: '+duplexStyle.backgroundColor);
       const open=(name)=>{const overlay=document.getElementById('printSpecialistOverlay');if(!overlay?.classList.contains('open')||overlay.dataset.activeTool!==name)throw Error('tool not opened: '+name);return overlay;};
       document.getElementById('pvLaunch').click();
       let overlay=open('variable');
       if(!overlay.querySelector('#pvFile')||!overlay.querySelector('#pvRun')||!overlay.querySelector('#pvMarks'))throw Error('variable data editor controls missing');
-      document.getElementById('psClose').click();
-      document.getElementById('dxLaunch').click();
-      overlay=open('duplex');
-      if(!overlay.querySelector('#dxTest')||!overlay.querySelector('#dxBX')||!overlay.querySelector('#dxRun'))throw Error('duplex calibration controls missing');
       document.getElementById('psClose').click();
       document.getElementById('scanClick').click();
       overlay=open('scan');
@@ -41,7 +34,7 @@
       document.getElementById('psClose').click();
       if(overlay.classList.contains('open'))throw Error('dialog did not close');
       document.body.dataset.printSpecialistsSmoke='pass';
-      result.textContent='PASS: variable data, scan cleanup and duplex alignment open real Korean print specialist workspaces';
+      result.textContent='PASS: variable data and scan cleanup open real Korean print specialist workspaces; duplex popup removed';
     }catch(err){document.body.dataset.printSpecialistsSmoke='fail';result.textContent='FAIL: '+String(err?.stack||err);}
   })();
   </script>
