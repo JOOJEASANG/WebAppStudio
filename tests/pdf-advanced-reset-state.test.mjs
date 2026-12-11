@@ -7,7 +7,7 @@ if (!globalThis.CustomEvent) {
     constructor(type, options = {}) { super(type); this.detail = options.detail; }
   };
 }
-const { advancedState, checkpoint, undo, resetAllState, serializeSettings, overlayRange, overlayApplies, sectionMatches, reservedContentMargins } = await import('../js/pdf-editor-advanced/state.js');
+const { advancedState, checkpoint, undo, resetAllState, serializeSettings, overlayRange, overlayApplies, sectionMatches, reservedContentMargins, validateOutputMargins } = await import('../js/pdf-editor-advanced/state.js');
 
 test('reset preserves references held by live editor input handlers', () => {
   const original = {
@@ -72,4 +72,18 @@ test('advanced overlay ranges, section overrides and reservation survive seriali
   resetAllState();
   assert.equal(hf.sections.length,0);
   assert.equal(pn.autoReserve,false);
+});
+
+test('number space validation uses output paper instead of small source dimensions', () => {
+  resetAllState();
+  const page={widthPt:100,heightPt:30,rotation:0};
+  Object.assign(advancedState.pageNumbers,{enabled:true,autoReserve:true});
+  assert.throws(()=>validateOutputMargins(page,1,1),/여백 합계/);
+  advancedState.paper.preset='a4';
+  assert.doesNotThrow(()=>validateOutputMargins(page,1,1));
+  advancedState.paper.preset='custom';
+  advancedState.paper.customWidthMm=20;
+  advancedState.paper.customHeightMm=20;
+  advancedState.margins.top=15;
+  assert.throws(()=>validateOutputMargins(page,1,1),/여백 합계/);
 });

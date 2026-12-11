@@ -356,3 +356,12 @@ export function reservedContentMargins(margins, settings, page, total) {
   result[edge] = Math.max(result[edge], Math.min(80, Math.max(result[edge],settings.margin) + settings.fontSize * 25.4 / 72 * 1.8 + 2));
   return result;
 }
+
+export function validateOutputMargins(page, pageNumber, total) {
+  const out = paperPointsForPage(page);
+  const margins = reservedContentMargins(advancedState.margins,advancedState.pageNumbers,pageNumber,total);
+  if ((margins.left + margins.right) * PT_PER_MM >= out.width - 2 ||
+      (margins.top + margins.bottom) * PT_PER_MM >= out.height - 2) {
+    throw new Error('여백 합계가 페이지 크기보다 큽니다. 여백 값을 줄여 주세요.');
+  }
+}

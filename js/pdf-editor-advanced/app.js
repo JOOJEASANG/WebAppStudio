@@ -9,7 +9,7 @@ import {
   emitHistoryChange,
   resetAllState,
   serializeSettings,
-  reservedContentMargins,
+  validateOutputMargins,
 } from './state.js';
 import {
   clearPreviewCache,
@@ -109,13 +109,7 @@ function validateMargins() {
     if(settings.endPage!=null && settings.endPage<settings.startPage) throw new Error(label+' 적용 끝 페이지가 시작 페이지보다 작습니다.');
   }
   for (const [index,page] of advancedState.pages.entries()) {
-    const out = outputPoints(page);
-    const margins=reservedContentMargins(advancedState.margins,advancedState.pageNumbers,index+1,advancedState.pages.length);
-    const leftRight = (margins.left + margins.right) * PT_PER_MM;
-    const topBottom = (margins.top + margins.bottom) * PT_PER_MM;
-    if (leftRight >= out.width - 2 || topBottom >= out.height - 2) {
-      throw new Error('여백 합계가 페이지 크기보다 큽니다. 여백 값을 줄여 주세요.');
-    }
+    validateOutputMargins(page,index+1,advancedState.pages.length);
   }
 }
 
