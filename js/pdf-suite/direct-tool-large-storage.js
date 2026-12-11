@@ -9,7 +9,6 @@
 
   const MIB=1024*1024;
   const DIRECT_MAX=20*MIB;
-  const LEGACY_STORAGE_MAX=200*MIB;
   const MAX_FILE_BYTES=500*MIB;
   const SERVER_TIMEOUT_MS=9*60*1000;
   const STORAGE_TYPES=new Set(['preflight','auto-fix','compress','remove-blank','encrypt','decrypt','background-crop']);
@@ -176,7 +175,8 @@
         endpoint='/api/pdf-utility/background-cleanup-crop-storage';
         body={...body,...params};
       }
-      const resp=await fetchTimed(endpoint,{method:'POST',headers,body:JSON.stringify(body)});
+      const requestUrl=type==='background-crop'?`https://us-central1-${firebase.app().options.projectId}.cloudfunctions.net/api${endpoint}`:endpoint;
+      const resp=await fetchTimed(requestUrl,{method:'POST',headers,body:JSON.stringify(body),...(type==='background-crop'?{mode:'cors',credentials:'omit'}:{})});
       if(!resp.ok)throw new Error(await readError(resp));
 
       if(type==='preflight'){
@@ -215,20 +215,21 @@
     if(!root||root.dataset.largeStorageBound==='1')return;
     root.dataset.largeStorageBound='1';
     const copy=root.querySelector('.pdfud-copy');
-    if(copy)copy.insertAdjacentHTML('afterend','<div class="pdfud-inline-note">대용량 모드: 직접 전송은 20MB 이하, 큰 PDF는 Storage로 자동 전환됩니다. 서버 작업은 파일당 최대 500MB입니다.</div>');
+    if(copy&&type!=='background-crop')copy.insertAdjacentHTML('afterend','<div class="pdfud-inline-note">대용량 모드: 직접 전송은 20MB 이하, 큰 PDF는 Storage로 자동 전환됩니다. 서버 작업은 파일당 최대 500MB입니다.</div>');
     root.addEventListener('click',async event=>{
       const button=event.target.closest?.('.pdfud-run');
       if(!button)return;
       const file=root.querySelector('.pdfud-file-input')?.files?.[0]||null;
       const size=Number(file?.size||0);
-      const threshold=type==='background-crop'?LEGACY_STORAGE_MAX:DIRECT_MAX;
+      const threshold=DIRECT_MAX;
       if(size<=threshold)return;
       event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();
       if(button.disabled)return;
       button.disabled=true;
+      const input=root.querySelector('.pdfud-file-input');if(input)input.disabled=true;
       try{await runLarge(type,root,file);}
       catch(error){setStatus(root,error?.message||'대용량 PDF 처리 중 오류가 발생했습니다.',true);}
-      finally{button.disabled=false;}
+      finally{button.disabled=false;if(input)input.disabled=false;}
     },true);
   }
 

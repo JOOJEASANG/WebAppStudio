@@ -178,7 +178,8 @@
         }
         if(window.auth?.currentUser?.uid!==user.uid)throw new Error('로그인 계정이 변경되었습니다.');
         setStatus(root,'배경 및 여백 처리 중... 대용량 문서는 처리 시간이 길어질 수 있습니다.');
-        const resp=await fetch('https://us-central1-program-tool.cloudfunctions.net/api/api/pdf-utility/background-cleanup-crop-storage',{method:'POST',mode:'cors',credentials:'omit',headers:{Authorization:'Bearer '+await user.getIdToken(),'Content-Type':'application/json'},body:JSON.stringify({...params,storage_path:path})});
+        const project=window.firebase.app().options.projectId;
+        const resp=await fetch('https://us-central1-'+project+'.cloudfunctions.net/api/api/pdf-utility/background-cleanup-crop-storage',{method:'POST',mode:'cors',credentials:'omit',headers:{Authorization:'Bearer '+await user.getIdToken(),'Content-Type':'application/json'},body:JSON.stringify({...params,storage_path:path})});
         if(!resp.ok)throw new Error(await readError(resp));
         let name=filenameBase(file)+'_배경및여백제거.pdf';
         if((resp.headers.get('content-type')||'').includes('application/json')){
