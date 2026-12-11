@@ -124,8 +124,8 @@ def usage_limits(uid):
             payload = request.get_json(silent=True)
             try:
                 clean = validate_policy(payload, allowed)
-            except ValueError as exc:
-                return jsonify({"detail": str(exc)}), 400
+            except ValueError:
+                return jsonify({"detail": "한도는 표시된 상한 이내의 양의 정수로 입력하세요."}), 400
             ref.set(clean)
             if not target:
                 global_limits = {k: effective_limit(clean, k, v) for k, v in ceilings.items()}
