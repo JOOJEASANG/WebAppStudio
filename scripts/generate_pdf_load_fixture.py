@@ -16,8 +16,8 @@ MIB = 1024 * 1024
 
 
 def create_fixture(output: Path, size_mb: int, pages: int = 1) -> dict[str, int]:
-    if size_mb < 1 or size_mb > 200:
-        raise ValueError("size_mb must be between 1 and 200")
+    if size_mb < 1 or size_mb > 500:
+        raise ValueError("size_mb must be between 1 and 500")
     if pages < 1 or pages > 2000:
         raise ValueError("pages must be between 1 and 2000")
 

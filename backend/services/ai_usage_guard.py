@@ -13,6 +13,7 @@ from typing import Mapping
 from zoneinfo import ZoneInfo
 
 from firebase_admin import firestore
+from services.usage_limits import policy_ref, stats_ref, read_data, effective_limit, member_count, next_member_count
 
 logger = logging.getLogger(__name__)
 
@@ -169,7 +170,19 @@ def _reserve(uid: str, kind: str) -> tuple[object, str]:
         update["kind"] = kind
         local_now = now.astimezone(ZoneInfo("Asia/Seoul"))
         budget_writes = []
+        member_updates = {}
+        if limits:
+            global_config = read_data(policy_ref(db), current_transaction)
+            member_config = read_data(policy_ref(db, uid), current_transaction)
+            member_ref = stats_ref(db, uid)
+            member_state = read_data(member_ref, current_transaction)
         for period, limit in limits.items():
+            key = f"{kind}_{period}"
+            limit = effective_limit(global_config, key, limit)
+            member_limit = effective_limit(member_config, key, limit)
+            if member_count(member_state, key, now) >= member_limit:
+                raise AiUsageGuardError("AI_SERVICE_BUDGET_EXHAUSTED", status_code=429)
+            member_updates[key] = next_member_count(member_state, key, now)
             stamp = local_now.strftime("%Y-%m-%d" if period == "daily" else "%Y-%m")
             budget_ref = db.collection(_COLLECTION).document(f"{kind}-{period}-{stamp}")
             budget_snapshot = budget_ref.get(transaction=current_transaction)
@@ -177,6 +190,8 @@ def _reserve(uid: str, kind: str) -> tuple[object, str]:
             budget_writes.append((budget_ref, _budget_update(budget_state, limit, now)))
         # All reads precede writes. User and service reservations commit atomically.
         current_transaction.set(reference, update, merge=True)
+        if member_updates:
+            current_transaction.set(member_ref, member_updates, merge=True)
         for budget_ref, budget_update in budget_writes:
             current_transaction.set(budget_ref, budget_update, merge=True)
 

@@ -6,6 +6,8 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from firebase_admin import firestore
+from flask import g, has_request_context
+from services.usage_limits import policy_ref, stats_ref, read_data, effective_limit, member_count, next_member_count
 
 SEOUL = ZoneInfo("Asia/Seoul")
 COLLECTION = "_system_pdf_cost_guard"
@@ -49,6 +51,7 @@ def reserve_pdf_job() -> None:
     if not limit:
         return
     db = firestore.client()
+    uid = getattr(g, "uid", None) if has_request_context() else None
     # Reuse one document rather than accumulating daily records indefinitely.
     ref = db.collection(COLLECTION).document("server-jobs")
     @firestore.transactional
@@ -59,5 +62,17 @@ def reserve_pdf_job() -> None:
         today = now.astimezone(SEOUL).date().isoformat()
         if state.get("day") != today:
             state = {}
-        transaction.set(ref, next_count(state, limit, now))
+        effective = limit
+        if uid:
+            global_config = read_data(policy_ref(db), transaction)
+            effective = effective_limit(global_config, "pdf_daily", limit)
+            member_config = read_data(policy_ref(db, uid), transaction)
+            member_ref = stats_ref(db, uid)
+            member_state = read_data(member_ref, transaction)
+            member_limit = effective_limit(member_config, "pdf_daily", effective)
+            next_count({"count": member_count(member_state, "pdf_daily", now)}, member_limit, now)
+        updated = next_count(state, effective, now)
+        transaction.set(ref, updated)
+        if uid:
+            transaction.set(member_ref, {"pdf_daily": next_member_count(member_state, "pdf_daily", now)}, merge=True)
     reserve(db.transaction())

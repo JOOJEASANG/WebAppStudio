@@ -25,7 +25,7 @@ pdf_utility_margin_crop_bp = Blueprint("pdf_utility_margin_crop", __name__)
 MAX_MARGIN_MM = 100.0
 MAX_CLEANUP_PAGES = 300
 MAX_CLEANUP_PIXELS = 800_000_000
-MAX_CLEANUP_PAGE_PIXELS = 25_000_000
+MAX_CLEANUP_PAGE_PIXELS = 40_000_000
 MAX_CLEANUP_ENCODED_BYTES = 500 * 1024 * 1024
 MM_TO_PT = 72.0 / 25.4
 
@@ -63,7 +63,7 @@ def _remove_margin_content(document: fitz.Document, margins_mm: dict[str, float]
         if right > 0:
             redactions.append(fitz.Rect(rect.x1 - right, rect.y0 + top, rect.x1, rect.y1 - bottom))
         for area in redactions:
-            page.add_redact_annot(area, fill=(1, 1, 1))
+            page.add_redact_annot(area * page.derotation_matrix, fill=(1, 1, 1))
         if redactions:
             page.apply_redactions()
 
@@ -87,13 +87,18 @@ def _white_image_margins(image, rect, margins_mm):
             image.paste((255, 255, 255), box)
 
 
-def _clean_large_background_crop(source, output, strength, margins_mm):
+def _clean_large_background_crop(source, output, strength, margins_mm, dpi=160):
     if source.page_count > MAX_CLEANUP_PAGES:
         raise ValueError(f"배경/여백 제거는 최대 {MAX_CLEANUP_PAGES}페이지까지 처리할 수 있습니다.")
     for page in source:
         _validate_margin_size(page.rect, margins_mm)
+    if strength == "none":
+        # Copy original PDF objects; only erase the requested margins.
+        output.insert_pdf(source)
+        _remove_margin_content(output, margins_mm)
+        return output.page_count
     return _clean_background_document(
-        source, output, strength, max_pages=MAX_CLEANUP_PAGES,
+        source, output, strength, max_pages=MAX_CLEANUP_PAGES, dpi=dpi,
         max_pixels=MAX_CLEANUP_PIXELS, max_page_pixels=MAX_CLEANUP_PAGE_PIXELS,
         max_encoded_bytes=MAX_CLEANUP_ENCODED_BYTES,
         image_transform=lambda image, rect: _white_image_margins(image, rect, margins_mm),
@@ -110,6 +115,11 @@ def background_cleanup_crop_storage(uid):
     temp_dir = Path(tempfile.mkdtemp(prefix="pdf-utility-background-margin-"))
     try:
         path = _validate_storage_path(uid, raw_path)
+        raw_dpi = payload.get("dpi", 160)
+        if type(raw_dpi) is not int or raw_dpi not in (160, 300, 600):
+            raise ValueError("해상도는 160, 300, 600dpi 중 선택하세요.")
+        if strength not in ("none", "light", "medium", "strong"):
+            raise ValueError("배경 정리 강도가 올바르지 않습니다.")
         margins_mm = {
             "top": _margin(payload.get("margin_top_mm"), "위"),
             "bottom": _margin(payload.get("margin_bottom_mm"), "아래"),
@@ -127,7 +137,7 @@ def background_cleanup_crop_storage(uid):
             if source.page_count == 0:
                 raise ValueError("PDF에 페이지가 없습니다.")
             output = fitz.open()
-            page_count = _clean_large_background_crop(source, output, strength, margins_mm)
+            page_count = _clean_large_background_crop(source, output, strength, margins_mm, dpi=raw_dpi)
             output_path = temp_dir / "cleaned-margin.pdf"
             output.save(str(output_path), garbage=4, deflate=True, deflate_images=True)
         finally:

@@ -25,8 +25,8 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 MIB = 1024 * 1024
-MAX_FILE_BYTES = 200 * MIB
-MAX_TOTAL_BYTES = 300 * MIB
+MAX_FILE_BYTES = 500 * MIB
+MAX_TOTAL_BYTES = 800 * MIB
 MAX_JOBS = 10
 CONFIRMATION = "RUN_PRODUCTION_LOAD"
 
@@ -67,11 +67,11 @@ def validate_inputs(files: list[Path], jobs: int) -> list[dict[str, Any]]:
         if size <= 0:
             raise ValueError(f"empty PDF: {path.name}")
         if size > MAX_FILE_BYTES:
-            raise ValueError(f"{path.name} exceeds 200MB")
+            raise ValueError(f"{path.name} exceeds 500MB")
         total += size
         details.append({"name": path.name, "bytes": size})
     if total > MAX_TOTAL_BYTES:
-        raise ValueError("per-job PDF total exceeds 300MB")
+        raise ValueError("per-job PDF total exceeds 800MB")
     return details
 
 

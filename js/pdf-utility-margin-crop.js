@@ -69,7 +69,7 @@
       box = document.createElement('div');
       box.className = 'pdfu-margin-box';
       box.dataset.pdfUtilityBackgroundMargin = 'v2';
-      box.innerHTML = marginMarkup();
+      box.innerHTML = marginMarkup() + '<label>배경 제거 해상도 <select id="pdfuBackgroundDpi"><option value="160">160dpi (기본)</option><option value="300">300dpi (인쇄)</option><option value="600">600dpi (고해상도)</option></select></label><label><input type="checkbox" id="pdfuMarginOnly"> 여백만 제거 (원본 품질 유지)</label>';
       body.appendChild(box);
     }
   }
@@ -202,7 +202,8 @@
     try {
       const user = window.auth?.currentUser;
       if (!user) throw new Error('로그인이 필요합니다.');
-      const strength = document.querySelector('input[name="pdfuBgStrength"]:checked')?.value || 'medium';
+      const strength = $('pdfuMarginOnly')?.checked ? 'none' : (document.querySelector('input[name="pdfuBgStrength"]:checked')?.value || 'medium');
+      const dpi = Number($('pdfuBackgroundDpi')?.value || 160);
       if (typeof window.showCheckStatus === 'function') window.showCheckStatus(`${file.name} 배경색과 지정 여백 내용을 제거하는 중입니다.`);
       if (typeof window.setProgress === 'function') window.setProgress(3, '⬜', '배경색 + 여백 내용 제거 준비 중');
 
@@ -226,6 +227,7 @@
             storage_path: storagePath,
             filename: file.name,
             strength,
+            dpi,
             margin_top_mm: margins.top,
             margin_bottom_mm: margins.bottom,
             margin_left_mm: margins.left,

@@ -115,6 +115,7 @@
     if(type==='encrypt'||type==='decrypt')return{password:String(root.querySelector('[data-opt="password"]')?.value||'')};
     if(type==='background-crop')return{
       strength:String(root.querySelector('[data-opt="strength"]')?.value||'medium'),
+      dpi:Number(root.querySelector('[data-opt="dpi"]')?.value||160),
       margin_top_mm:Number(root.querySelector('[data-opt="top"]')?.value||0),
       margin_bottom_mm:Number(root.querySelector('[data-opt="bottom"]')?.value||0),
       margin_left_mm:Number(root.querySelector('[data-opt="left"]')?.value||0),
