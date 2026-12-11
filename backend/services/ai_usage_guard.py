@@ -110,14 +110,24 @@ def _document_id(uid: str, kind: str) -> str:
     return hashlib.sha256(f"{kind}:{uid}".encode("utf-8")).hexdigest()
 
 
-def _budget_limits() -> dict[str, int]:
-    """Optional service-wide attempt caps; zero preserves existing access policy."""
+def _budget_limits(kind: str = "image") -> dict[str, int]:
+    """Shared production attempt caps; development remains opt-in.
+    
+    K_SERVICE is supplied by the deployed Cloud Run functions runtime.
+    Environment values can adjust the limits without changing source code.
+    """
+    defaults = {"image": {"daily": 5, "monthly": 50},
+                "layout": {"daily": 30, "monthly": 300}}
+    if kind not in defaults:
+        raise ValueError("unsupported budget kind")
     limits = {}
+    production = bool(os.environ.get("K_SERVICE"))
     for period in ("daily", "monthly"):
         try:
-            value = int(os.environ.get(f"AI_IMAGE_{period.upper()}_LIMIT", "0"))
-            if value < 0:
-                raise ValueError("negative limit")
+            fallback = defaults[kind][period] if production else 0
+            value = int(os.environ.get(f"AI_{kind.upper()}_{period.upper()}_LIMIT", str(fallback)))
+            if value < 0 or (production and value == 0):
+                raise ValueError("invalid limit")
         except ValueError as exc:
             raise AiUsageGuardError("AI_GUARD_UNAVAILABLE", status_code=503) from exc
         if value:
@@ -143,7 +153,7 @@ def _reserve(uid: str, kind: str) -> tuple[object, str]:
     db = firestore.client()
     reference = db.collection(_COLLECTION).document(_document_id(uid, kind))
     transaction = db.transaction()
-    limits = _budget_limits() if kind == "image" else {}
+    limits = _budget_limits(kind)
 
     @firestore.transactional
     def reserve_in_transaction(current_transaction):
@@ -161,7 +171,7 @@ def _reserve(uid: str, kind: str) -> tuple[object, str]:
         budget_writes = []
         for period, limit in limits.items():
             stamp = local_now.strftime("%Y-%m-%d" if period == "daily" else "%Y-%m")
-            budget_ref = db.collection(_COLLECTION).document(f"image-{period}-{stamp}")
+            budget_ref = db.collection(_COLLECTION).document(f"{kind}-{period}-{stamp}")
             budget_snapshot = budget_ref.get(transaction=current_transaction)
             budget_state = budget_snapshot.to_dict() if budget_snapshot.exists else {}
             budget_writes.append((budget_ref, _budget_update(budget_state, limit, now)))

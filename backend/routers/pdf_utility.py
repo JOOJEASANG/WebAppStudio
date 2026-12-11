@@ -359,7 +359,7 @@ def _clean_background_document(
     source: fitz.Document, output: fitz.Document, strength: str, *,
     max_pages: int | None = None, max_pixels: int | None = None,
     max_page_pixels: int | None = None, max_encoded_bytes: int | None = None,
-    image_transform=None,
+    image_transform=None, image_cleaner=None,
 ) -> int:
     page_limit = MAX_BACKGROUND_PAGES if max_pages is None else max_pages
     pixel_limit = MAX_BACKGROUND_PIXELS if max_pixels is None else max_pixels
@@ -385,7 +385,7 @@ def _clean_background_document(
         )
         with Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples) as image:
             del pixmap
-            with image.point(lut * 3) as cleaned, io.BytesIO() as jpeg_buffer:
+            with (image_cleaner(image, strength) if image_cleaner else image.point(lut * 3)) as cleaned, io.BytesIO() as jpeg_buffer:
                 if image_transform is not None:
                     image_transform(cleaned, page.rect)
                 cleaned.save(

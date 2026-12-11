@@ -144,3 +144,15 @@ def test_global_cap_last_slot_and_exhaustion():
     assert exc.value.status_code == 429
     with pytest.raises(AiUsageGuardError):
         _budget_update({'request_count': 'corrupt'}, 10, NOW)
+
+def test_production_ai_limits_are_conservative_and_cannot_be_disabled(monkeypatch):
+    from services.ai_usage_guard import _budget_limits
+    monkeypatch.setenv("K_SERVICE", "api")
+    for kind in ("IMAGE", "LAYOUT"):
+        for period in ("DAILY", "MONTHLY"):
+            monkeypatch.delenv(f"AI_{kind}_{period}_LIMIT", raising=False)
+    assert _budget_limits("image") == {"daily": 5, "monthly": 50}
+    assert _budget_limits("layout") == {"daily": 30, "monthly": 300}
+    monkeypatch.setenv("AI_IMAGE_DAILY_LIMIT", "0")
+    with pytest.raises(AiUsageGuardError):
+        _budget_limits("image")
