@@ -39,6 +39,7 @@ export const advancedState = {
     fontSize: 10,
     color: '#333333',
     margin: 8,
+    startPage: 1, endPage: null, applyTo: 'all', sections: [],
   },
   pageNumbers: {
     enabled: false,
@@ -49,6 +50,7 @@ export const advancedState = {
     color: '#333333',
     margin: 5,
     excludeFirst: false,
+    startPage: 1, endPage: null, applyTo: 'all', autoReserve: false,
   },
   history: [],
   future: [],
@@ -236,6 +238,7 @@ export function resetAllState() {
     fontSize: 10,
     color: '#333333',
     margin: 8,
+    startPage: 1, endPage: null, applyTo: 'all', sections: [],
   });
   Object.assign(advancedState.pageNumbers, {
     enabled: false,
@@ -246,6 +249,7 @@ export function resetAllState() {
     color: '#333333',
     margin: 5,
     excludeFirst: false,
+    startPage: 1, endPage: null, applyTo: 'all', autoReserve: false,
   });
   advancedState.history = [];
   advancedState.future = [];
@@ -304,8 +308,10 @@ export function serializeSettings() {
       font_size: advancedState.headerFooter.fontSize,
       color: advancedState.headerFooter.color,
       margin_mm: advancedState.headerFooter.margin,
-      apply_to: 'all',
-      sections: [],
+      apply_to: advancedState.headerFooter.applyTo,
+      start_page: advancedState.headerFooter.startPage,
+      end_page: advancedState.headerFooter.endPage,
+      sections: clone(advancedState.headerFooter.sections),
     },
     page_numbers: {
       enabled: advancedState.pageNumbers.enabled,
@@ -315,9 +321,38 @@ export function serializeSettings() {
       font_size: advancedState.pageNumbers.fontSize,
       color: advancedState.pageNumbers.color,
       exclude_first: advancedState.pageNumbers.excludeFirst,
-      apply_to: 'all',
+      apply_to: advancedState.pageNumbers.applyTo,
+      start_page: advancedState.pageNumbers.startPage,
+      end_page: advancedState.pageNumbers.endPage,
       margin_mm: advancedState.pageNumbers.margin,
-      auto_reserve_space: false,
+      auto_reserve_space: !!advancedState.pageNumbers.autoReserve,
     },
   };
+}
+
+export function overlayRange(settings, total, excludeFirst = false) {
+  const first = Math.max(excludeFirst ? 2 : 1, Number(settings.startPage) || 1);
+  return [first, Math.min(total, settings.endPage == null ? total : Number(settings.endPage))];
+}
+export function overlayApplies(settings, page, total, excludeFirst = false) {
+  const [first,last] = overlayRange(settings,total,excludeFirst);
+  return !!settings.enabled && page >= first && page <= last &&
+    (settings.applyTo === 'odd' ? page % 2 === 1 : settings.applyTo === 'even' ? page % 2 === 0 : true);
+}
+export function sectionMatches(ranges, page) {
+  const raw = String(ranges || '').trim();
+  if (!raw) return true;
+  return raw.split(/[,\s]+/).some(chunk => {
+    const match = /^(\d{1,7})(?:-(\d{1,7}))?$/.exec(chunk);
+    if (!match) return false;
+    const a=Number(match[1]), b=Number(match[2] || match[1]);
+    return page >= Math.min(a,b) && page <= Math.max(a,b);
+  });
+}
+export function reservedContentMargins(margins, settings, page, total) {
+  const result = {...margins};
+  if (!settings.autoReserve || !overlayApplies(settings,page,total,settings.excludeFirst)) return result;
+  const edge = settings.position.startsWith('top-') ? 'top' : 'bottom';
+  result[edge] = Math.max(result[edge], Math.min(80, Math.max(result[edge],settings.margin) + settings.fontSize * 25.4 / 72 * 1.8 + 2));
+  return result;
 }

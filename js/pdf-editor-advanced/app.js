@@ -104,6 +104,9 @@ function outputPoints(page) {
 }
 
 function validateMargins() {
+  for(const [label, settings] of [['머리말·꼬리말',advancedState.headerFooter],['페이지 번호',advancedState.pageNumbers]]) {
+    if(settings.endPage!=null && settings.endPage<settings.startPage) throw new Error(label+' 적용 끝 페이지가 시작 페이지보다 작습니다.');
+  }
   for (const page of advancedState.pages) {
     const out = outputPoints(page);
     const leftRight = (advancedState.margins.left + advancedState.margins.right) * PT_PER_MM;
@@ -185,6 +188,61 @@ function syncSelectedControls() {
   $('pageStage').classList.toggle('erase-active', advancedState.eraseMode);
 }
 
+const hfSectionFields = ['header_left','header_center','header_right','footer_left','footer_center','footer_right'];
+export function syncAdditionalOverlayControls() {
+  for (const [prefix,settings] of [['hf',advancedState.headerFooter],['pn',advancedState.pageNumbers]]) {
+    $(prefix+'StartPage').value = settings.startPage ?? 1;
+    $(prefix+'EndPage').value = settings.endPage ?? '';
+    $(prefix+'ApplyTo').value = settings.applyTo || 'all';
+  }
+  $('pnAutoReserve').checked = !!advancedState.pageNumbers.autoReserve;
+  renderHfSections();
+}
+function renderHfSections() {
+  const list = $('hfSectionsList');
+  list.replaceChildren();
+  advancedState.headerFooter.sections.forEach((section,index) => {
+    const block=document.createElement('div');
+    block.className='option-body';
+    const label=document.createElement('label');
+    label.textContent='구간 '+(index+1)+' (예: 2-5,8)';
+    const range=document.createElement('input');
+    range.type='text'; range.maxLength=4096; range.value=section.ranges || '';
+    range.setAttribute('aria-label','구간 '+(index+1)+' 페이지 범위');
+    range.addEventListener('change',()=>{checkpoint('머리말 적용 구간');section.ranges=range.value;emitStateChange('hf-sections');scheduleRender();});
+    label.append(range); block.append(label);
+    for (const [offset,title] of [[0,'머리말'],[3,'꼬리말']]) {
+      const caption=document.createElement('div');caption.className='sub-title';caption.textContent=title;block.append(caption);
+      const grid=document.createElement('div');grid.className='text-grid three';
+      for(let i=0;i<3;i++){
+        const field=hfSectionFields[offset+i],input=document.createElement('input');
+        input.type='text';input.maxLength=500;input.placeholder=['왼쪽','가운데','오른쪽'][i];input.value=section[field] || '';
+        input.setAttribute('aria-label',title+' '+input.placeholder);
+        input.addEventListener('change',()=>{checkpoint('구간별 '+title);section[field]=input.value;emitStateChange('hf-sections');scheduleRender();});
+        grid.append(input);
+      }
+      block.append(grid);
+    }
+    const remove=document.createElement('button');remove.type='button';remove.className='tool-btn';remove.textContent='구간 삭제';
+    remove.addEventListener('click',()=>{checkpoint('머리말 구간 삭제');advancedState.headerFooter.sections.splice(index,1);renderHfSections();emitStateChange('hf-sections');scheduleRender();});
+    block.append(remove);list.append(block);
+  });
+  $('hfAddSectionBtn').disabled=advancedState.headerFooter.sections.length>=100;
+}
+function bindAdditionalOverlayControls() {
+  for (const [prefix,settings] of [['hf',advancedState.headerFooter],['pn',advancedState.pageNumbers]]) {
+    for (const [suffix,key] of [['StartPage','startPage'],['EndPage','endPage'],['ApplyTo','applyTo']]) {
+      const node=$(prefix+suffix);
+      node.addEventListener('change',()=>{
+        checkpoint('오버레이 적용 범위');
+        settings[key]=suffix==='ApplyTo'?node.value:(suffix==='EndPage'&&!node.value?null:Math.max(1,Math.min(1000000,Math.trunc(Number(node.value)||1))));
+        node.value=settings[key]??'';emitStateChange('overlay-range');scheduleRender();
+      });
+    }
+  }
+  $('pnAutoReserve').addEventListener('change',()=>{checkpoint('번호 공간 자동 확보');advancedState.pageNumbers.autoReserve=$('pnAutoReserve').checked;emitStateChange('pn-reserve');scheduleRender();});
+  $('hfAddSectionBtn').addEventListener('click',()=>{if(advancedState.headerFooter.sections.length>=100)return;checkpoint('머리말 구간 추가');advancedState.headerFooter.sections.push({ranges:'',...Object.fromEntries(hfSectionFields.map(key=>[key,'']))});renderHfSections();emitStateChange('hf-sections');scheduleRender();});
+}
 function syncGlobalControls() {
   $('marginLeft').value = advancedState.margins.left;
   $('marginRight').value = advancedState.margins.right;
@@ -199,6 +257,7 @@ function syncGlobalControls() {
   $('pnEnabled').checked = pn.enabled; $('pnOptions').classList.toggle('disabled-block', !pn.enabled);
   $('pnPosition').value = pn.position; $('pnFormat').value = pn.format; $('pnStart').value = pn.start;
   $('pnFontSize').value = pn.fontSize; $('pnColor').value = pn.color; $('pnMargin').value = pn.margin; $('pnExcludeFirst').checked = pn.excludeFirst;
+  syncAdditionalOverlayControls();
 }
 
 function syncHistoryButtons() {
@@ -435,6 +494,7 @@ function bindUi() {
   bindNumber('cropBottom','아래 잘라내기',(p,v)=>setCrop(p,'bottom',v/100));
 
   bindGlobalNumber('marginLeft','왼쪽 여백',advancedState.margins,'left');bindGlobalNumber('marginRight','오른쪽 여백',advancedState.margins,'right');bindGlobalNumber('marginTop','위 여백',advancedState.margins,'top');bindGlobalNumber('marginBottom','아래 여백',advancedState.margins,'bottom');
+  bindAdditionalOverlayControls();
   $('hfEnabled').addEventListener('change',()=>{checkpoint('머리말 꼬리말');advancedState.headerFooter.enabled=$('hfEnabled').checked;$('hfOptions').classList.toggle('disabled-block',!advancedState.headerFooter.enabled);emitStateChange('hf');scheduleRender();});
   bindGlobalText('headerLeft','머리말',advancedState.headerFooter,'headerLeft');bindGlobalText('headerCenter','머리말',advancedState.headerFooter,'headerCenter');bindGlobalText('headerRight','머리말',advancedState.headerFooter,'headerRight');
   bindGlobalText('footerLeft','꼬리말',advancedState.headerFooter,'footerLeft');bindGlobalText('footerCenter','꼬리말',advancedState.headerFooter,'footerCenter');bindGlobalText('footerRight','꼬리말',advancedState.headerFooter,'footerRight');
@@ -445,7 +505,7 @@ function bindUi() {
   $('pnEnabled').addEventListener('change',()=>{checkpoint('페이지 번호');advancedState.pageNumbers.enabled=$('pnEnabled').checked;$('pnOptions').classList.toggle('disabled-block',!advancedState.pageNumbers.enabled);emitStateChange('pn');scheduleRender();});
   $('pnPosition').addEventListener('change',()=>{checkpoint('페이지 번호 위치');advancedState.pageNumbers.position=$('pnPosition').value;emitStateChange('pn');scheduleRender();});
   $('pnFormat').addEventListener('change',()=>{checkpoint('페이지 번호 형식');advancedState.pageNumbers.format=$('pnFormat').value;emitStateChange('pn');scheduleRender();});
-  $('pnStart').addEventListener('change',()=>{checkpoint('페이지 번호 시작');advancedState.pageNumbers.start=Number($('pnStart').value)||1;emitStateChange('pn');scheduleRender();});
+  $('pnStart').addEventListener('change',()=>{checkpoint('페이지 번호 시작');advancedState.pageNumbers.start=Math.max(-1000000,Math.min(1000000,Math.trunc(Number($('pnStart').value)||0)));emitStateChange('pn');scheduleRender();});
   $('pnFontSize').addEventListener('change',()=>{checkpoint('페이지 번호 글자');advancedState.pageNumbers.fontSize=clamp(Number($('pnFontSize').value)||10,5,72);emitStateChange('pn');scheduleRender();});
   $('pnMargin').addEventListener('change',()=>{checkpoint('페이지 번호 간격');advancedState.pageNumbers.margin=clamp(Number($('pnMargin').value)||0,0,80);emitStateChange('pn');scheduleRender();});
   $('pnColor').addEventListener('input',()=>{advancedState.pageNumbers.color=$('pnColor').value;emitStateChange('pn');scheduleRender();});

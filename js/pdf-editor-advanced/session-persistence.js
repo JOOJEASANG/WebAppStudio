@@ -1,6 +1,6 @@
 import { advancedState, clearHistory, emitStateChange } from './state.js';
 // Match the exact module URL in index.html so app.js initializes only once.
-import { loadPdfFiles } from './app.js?v=20261027-3';
+import { loadPdfFiles, syncAdditionalOverlayControls } from './app.js?v=20261211-1';
 
 const $ = id => document.getElementById(id);
 const MAX_SESSIONS = 10;
@@ -430,6 +430,7 @@ function syncGlobalControls() {
   $('pnOptions')?.classList.toggle('disabled-block', !pn.enabled);
   value('pnPosition', pn.position); value('pnFormat', pn.format); value('pnStart', pn.start); value('pnFontSize', pn.fontSize); value('pnColor', pn.color); value('pnMargin', pn.margin);
   if ($('pnExcludeFirst')) $('pnExcludeFirst').checked = !!pn.excludeFirst;
+  syncAdditionalOverlayControls();
 }
 
 function applySavedPage(saved, page) {
@@ -494,8 +495,8 @@ function restoreState(state) {
   // existing instances so changing a restored value also changes the export.
   Object.assign(advancedState.paper, clone(state.paper || {}));
   Object.assign(advancedState.margins, clone(state.margins || {}));
-  Object.assign(advancedState.headerFooter, clone(state.headerFooter || {}));
-  Object.assign(advancedState.pageNumbers, clone(state.pageNumbers || {}));
+  Object.assign(advancedState.headerFooter, {startPage:1,endPage:null,applyTo:'all',sections:[]}, clone(state.headerFooter || {}));
+  Object.assign(advancedState.pageNumbers, {startPage:1,endPage:null,applyTo:'all',autoReserve:false}, clone(state.pageNumbers || {}));
   const selectedIndex = Math.max(0, Math.min(restored.length - 1, Number(state.selectedIndex || 0)));
   advancedState.selectedId = restored[selectedIndex]?.id || restored[0]?.id || null;
   advancedState.eraseMode = false;

@@ -88,13 +88,18 @@ class AdvancedMarginSettings(BaseModel):
     facing_pages: bool = False
 
 
+class AdvancedPageNumberSettings(PageNumberSettings):
+    # Preserve existing PDF editor layout unless the user opts in.
+    auto_reserve_space: bool = False
+
+
 class PdfAdvancedProcessRequest(BaseModel):
     """Output contract owned only by the standalone advanced editor."""
 
     pages: list[AdvancedPageInfo] = Field(min_length=1, max_length=2000)
     margins: AdvancedMarginSettings = Field(default_factory=AdvancedMarginSettings)
     header_footer: HeaderFooterSettings = Field(default_factory=HeaderFooterSettings)
-    page_numbers: PageNumberSettings = Field(default_factory=PageNumberSettings)
+    page_numbers: AdvancedPageNumberSettings = Field(default_factory=AdvancedPageNumberSettings)
 
     @model_validator(mode="after")
     def propagate_overlay_margins(self):

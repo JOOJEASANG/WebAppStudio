@@ -136,6 +136,15 @@ def _content_box(
     right = right_mm * pdf_ops.MM_TO_PT
     top = top_mm * pdf_ops.MM_TO_PT
     bottom = bottom_mm * pdf_ops.MM_TO_PT
+    pn = request.page_numbers
+    if pn.auto_reserve_space and pdf_text_renderer._page_number_applies(pn, output_index):
+        extra = (pn.margin_mm if pn.margin_mm is not None else 5.0) * pdf_ops.MM_TO_PT
+        def reserve(anchor):
+            return max(anchor, min(80.0 * pdf_ops.MM_TO_PT, max(anchor, extra) + pn.font_size * 1.8 + 2.0 * pdf_ops.MM_TO_PT))
+        if pn.position.startswith('top-'):
+            top = reserve(top)
+        else:
+            bottom = reserve(bottom)
     if left + right >= page_width - 2 or top + bottom >= page_height - 2:
         raise ValueError("설정한 여백이 페이지 크기보다 큽니다")
     return fitz.Rect(left, top, page_width - right, page_height - bottom)

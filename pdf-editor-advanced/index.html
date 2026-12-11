@@ -100,6 +100,11 @@
       <section class="tool-section">
         <label class="toggle-row"><input id="hfEnabled" type="checkbox"><span>머리말 · 꼬리말</span></label>
         <div id="hfOptions" class="option-body disabled-block">
+          <div class="number-grid three compact-fields">
+            <label>적용 시작 페이지<input id="hfStartPage" type="number" min="1" max="1000000" step="1" value="1"></label>
+            <label>적용 끝 페이지<input id="hfEndPage" type="number" min="1" max="1000000" step="1" placeholder="마지막까지"></label>
+            <label>적용 페이지<select id="hfApplyTo"><option value="all">전체</option><option value="odd">홀수만</option><option value="even">짝수만</option></select></label>
+          </div>
           <div class="sub-title">머리말</div>
           <div class="text-grid three">
             <input id="headerLeft" type="text" placeholder="왼쪽">
@@ -117,7 +122,10 @@
             <label>가장자리<input id="hfMargin" type="number" min="0" max="80" value="8" step="0.5"></label>
             <label>색상<input id="hfColor" type="color" value="#333333"></label>
           </div>
-          <p class="hint"><code>{page}</code> 현재 페이지, <code>{pages}</code> 전체 페이지를 사용할 수 있습니다.</p>
+          <p class="hint">완성 PDF 페이지 기준. {n} 또는 {page}: 적용 첫 페이지부터 1, {total} 또는 {pages}: 적용 구간 페이지 수, {date}: 날짜.</p>
+          <div id="hfSectionsList"></div>
+          <button type="button" class="tool-btn" id="hfAddSectionBtn">+ 구간별 다르게 설정</button>
+          <p class="hint">예: 1-3,5. 같은 페이지에 여러 구간이 겹치면 마지막 설정을 사용합니다.</p>
         </div>
       </section>
 
@@ -145,12 +153,20 @@
             </label>
           </div>
           <div class="number-grid four compact-fields">
-            <label>시작<input id="pnStart" type="number" value="1" step="1"></label>
+            <label>첫 표시 번호<input id="pnStart" type="number" value="1" step="1"></label>
             <label>글자<input id="pnFontSize" type="number" min="5" max="72" value="10" step="0.5"></label>
             <label>간격<input id="pnMargin" type="number" min="0" max="80" value="5" step="0.5"></label>
             <label>색상<input id="pnColor" type="color" value="#333333"></label>
           </div>
+          <div class="number-grid three compact-fields">
+            <label>적용 시작 페이지<input id="pnStartPage" type="number" min="1" max="1000000" step="1" value="1"></label>
+            <label>적용 끝 페이지<input id="pnEndPage" type="number" min="1" max="1000000" step="1" placeholder="마지막까지"></label>
+            <label>적용 페이지<select id="pnApplyTo"><option value="all">전체</option><option value="odd">홀수만</option><option value="even">짝수만</option></select></label>
+          </div>
+          <p class="hint">예: 적용 시작 3, 첫 표시 번호 1 → 3페이지에 1 표시. 끝을 비우면 마지막까지 적용합니다.</p>
           <label class="check-row"><input id="pnExcludeFirst" type="checkbox"> 첫 페이지에는 번호 표시 안 함</label>
+          <label class="check-row"><input id="pnAutoReserve" type="checkbox"> 페이지 번호 공간 자동 확보</label>
+          <p class="hint">자동 확보 시 본문 영역이 줄어듭니다. 실제 크기 배치에서는 내용이 잘릴 수 있으므로 미리보기를 확인하세요.</p>
         </div>
       </section>
 
@@ -202,10 +218,10 @@
   </div>
 
   <script defer src="/js/shared-paper-favorites.js?v=20261124-1"></script>
-  <script type="module" src="/js/pdf-editor-advanced/app.js?v=20261027-3"></script>
+  <script type="module" src="/js/pdf-editor-advanced/app.js?v=20261211-1"></script>
   <script type="module" src="/js/pdf-editor-advanced/facing-upload.js?v=20261027-2"></script>
   <script type="module" src="/js/pdf-editor-advanced/workspace-input-polish.js?v=20261027-2"></script>
-  <script type="module" src="/js/pdf-editor-advanced/session-persistence.js?v=20261027-3"></script>
+  <script type="module" src="/js/pdf-editor-advanced/session-persistence.js?v=20261211-1"></script>
   <script type="module" src="/js/pdf-editor-advanced/page-overlays.js?v=20260909-1"></script>
   <script type="module" src="/js/pdf-editor-advanced/page-overlays-runtime-fix.js?v=20260909-2"></script>
   <script defer src="/js/print-specialists/ui.js?v=20261029-1"></script>
