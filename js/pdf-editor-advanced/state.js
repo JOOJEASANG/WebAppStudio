@@ -365,3 +365,14 @@ export function validateOutputMargins(page, pageNumber, total) {
     throw new Error('여백 합계가 페이지 크기보다 큽니다. 여백 값을 줄여 주세요.');
   }
 }
+
+export function updateManualTrimDimensions(width, height) {
+  const dimension = value => {
+    const n = Number(value);
+    return Number.isFinite(n) && n >= 1 ? Math.min(1200,n) : 0;
+  };
+  advancedState.paper.trimWidthMm = dimension(width);
+  advancedState.paper.trimHeightMm = dimension(height);
+  advancedState.paper.trimMode = 'manual';
+  if (!advancedState.paper.trimWidthMm || !advancedState.paper.trimHeightMm) advancedState.paper.cropMarks = false;
+}

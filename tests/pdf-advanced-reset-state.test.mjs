@@ -7,7 +7,7 @@ if (!globalThis.CustomEvent) {
     constructor(type, options = {}) { super(type); this.detail = options.detail; }
   };
 }
-const { advancedState, checkpoint, undo, resetAllState, serializeSettings, overlayRange, overlayApplies, sectionMatches, reservedContentMargins, validateOutputMargins } = await import('../js/pdf-editor-advanced/state.js');
+const { advancedState, checkpoint, undo, resetAllState, serializeSettings, overlayRange, overlayApplies, sectionMatches, reservedContentMargins, validateOutputMargins, updateManualTrimDimensions, trimSizeMmForPage } = await import('../js/pdf-editor-advanced/state.js');
 
 test('reset preserves references held by live editor input handlers', () => {
   const original = {
@@ -86,4 +86,19 @@ test('number space validation uses output paper instead of small source dimensio
   advancedState.paper.customHeightMm=20;
   advancedState.margins.top=15;
   assert.throws(()=>validateOutputMargins(page,1,1),/여백 합계/);
+});
+
+test('manual trim keeps a single dimension until the second is entered and disables incomplete marks', () => {
+  resetAllState();
+  updateManualTrimDimensions('148.5','');
+  assert.equal(advancedState.paper.trimWidthMm,148.5);
+  assert.equal(advancedState.paper.trimHeightMm,0);
+  assert.equal(trimSizeMmForPage({}).width,0);
+  updateManualTrimDimensions('148.5','210');
+  assert.equal(trimSizeMmForPage({}).width,148.5);
+  assert.equal(trimSizeMmForPage({}).height,210);
+  advancedState.paper.cropMarks=true;
+  updateManualTrimDimensions('148.5','');
+  assert.equal(advancedState.paper.cropMarks,false);
+  assert.equal(advancedState.paper.trimWidthMm,148.5);
 });
