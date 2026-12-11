@@ -38,6 +38,7 @@ from routers.preflight import preflight_bp
 from routers.preflight_auto_fix import preflight_auto_fix_bp
 from routers.design_bleed import design_bleed_bp
 from utils.permissions import AccessError, require_program_access_for_request
+from services.pdf_cost_guard import PdfDailyLimitError, is_metered_pdf_job, reserve_pdf_job
 from utils.storage_delivery import RESULT_TTL_HOURS
 
 
@@ -136,6 +137,17 @@ def enforce_program_permissions():
         require_program_access_for_request()
     except AccessError as error:
         return _api_error(str(error), error.status_code, "ACCESS_DENIED")
+    if getattr(g, "uid", None) and request.url_rule is not None and is_metered_pdf_job(request.path, request.method):
+        try:
+            reserve_pdf_job()
+        except PdfDailyLimitError as error:
+            response = _api_error(str(error), 429, "PDF_DAILY_LIMIT")
+            # _api_error returns a Flask response, not a (body, status) tuple.
+            response.headers["Retry-After"] = str(error.retry_after)
+            return response
+        except Exception:
+            logger.exception("PDF daily cost guard unavailable")
+            return _api_error("서버 일일 사용량을 확인할 수 없습니다. 잠시 후 다시 시도해 주세요.", 503, "PDF_DAILY_GUARD_UNAVAILABLE")
     return None
 
 

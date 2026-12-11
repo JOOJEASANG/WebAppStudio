@@ -48,7 +48,7 @@ def test_manuals_disclose_shared_local_browser_storage():
                  "js/program-manuals/pdf-editor.js",
                  "js/program-manuals/pdf-editor-advanced.js"):
         manual=read(path)
-        expected_date = "2026-12-11" if path.endswith("pdf-editor-advanced.js") else "2026-12-10"
+        expected_date = "2026-12-11"
         assert f"updated: '{expected_date}'" in manual, path
         assert "브라우저" in manual and ("저장" in manual or "공유" in manual),path
 

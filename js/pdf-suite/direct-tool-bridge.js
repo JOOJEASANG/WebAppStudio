@@ -57,7 +57,7 @@
     const run=root.querySelector('.pdfud-run');
     if(run)run.disabled=!valid.length;
   }
-  function fileValid(file){if(!file)throw new Error('PDF 파일을 선택하세요.');if(file.type!=='application/pdf'&&!/\.pdf$/i.test(file.name))throw new Error('PDF 파일만 선택할 수 있습니다.');if(file.size>200*1024*1024)throw new Error('PDF 한 파일은 최대 200MB까지 지원합니다.');}
+  function fileValid(file,maxMB=200){if(!file)throw new Error('PDF 파일을 선택하세요.');if(file.type!=='application/pdf'&&!/\.pdf$/i.test(file.name))throw new Error('PDF 파일만 선택할 수 있습니다.');if(file.size>maxMB*1024*1024)throw new Error(`PDF 한 파일은 최대 ${maxMB}MB까지 지원합니다.`);}
   async function token(){const user=window.auth?.currentUser;if(!user)throw new Error('로그인이 필요합니다.');return user.getIdToken();}
   async function readError(resp){try{const data=await resp.clone().json();return data.detail||data.message||`서버 오류 (${resp.status})`;}catch(_){return (await resp.text().catch(()=>''))||`서버 오류 (${resp.status})`;}}
   async function readBlob(resp){const type=resp.headers.get('content-type')||'';if(!type.includes('application/json'))return resp.blob();const data=await resp.json();if(data?.delivery==='storage'&&data.download_url){const out=await fetch(data.download_url,{cache:'no-store'});if(!out.ok)throw new Error('완성 파일을 내려받지 못했습니다.');return out.blob();}throw new Error('완성 PDF 정보가 올바르지 않습니다.');}
@@ -146,7 +146,59 @@
 
   function activate(tool){const type=typeFor(tool?.name);if(!type||!stage())return false;installStyle();if(type==='preflight'){mountPreflight(tool);return true;}if(type==='auto-fix'){mountFix(tool);return true;}if(type==='visual'){mountVisual(tool);return true;}if(type==='image-to-pdf'||type==='pdf-to-image'){mountImage(tool,type);return true;}if(['remove-blank','compress','encrypt','decrypt'].includes(type)){mountSimple(tool,type);return true;}if(type==='background-crop'){mountBackground(tool);return true;}return false;}
 
-  function mountBackground(tool){const extra='<div class="pdfud-field"><label>배경 정리 강도</label><select data-opt="strength"><option value="light">약하게</option><option value="medium" selected>보통</option><option value="strong">강하게</option></select></div><div class="pdfud-row four"><div class="pdfud-field"><label>위 mm</label><input data-opt="top" type="number" min="0" max="100" value="0"></div><div class="pdfud-field"><label>아래 mm</label><input data-opt="bottom" type="number" min="0" max="100" value="0"></div><div class="pdfud-field"><label>왼쪽 mm</label><input data-opt="left" type="number" min="0" max="100" value="0"></div><div class="pdfud-field"><label>오른쪽 mm</label><input data-opt="right" type="number" min="0" max="100" value="0"></div></div><div class="pdfud-inline-note">배경 정리와 가장자리 내용 제거를 한 번에 처리합니다. 서버 처리 기능이므로 로그인이 필요합니다.</div>';const root=basePanel(tool,extra);stage().appendChild(root);let file=null;const input=root.querySelector('.pdfud-file-input');input.addEventListener('change',()=>{file=input.files?.[0]||null;selected(root,file);});root.querySelector('.pdfud-run').addEventListener('click',async()=>{const btn=root.querySelector('.pdfud-run');try{fileValid(file);btn.disabled=true;setStatus(root,'파일 업로드 및 처리 중...');const user=window.auth?.currentUser;if(!user)throw new Error('로그인이 필요합니다.');await loadScript('pdfudStorageSdk','https://www.gstatic.com/firebasejs/9.23.0/firebase-storage-compat.js',()=>Boolean(window.firebase?.storage));const storage=window.firebase.storage(),sid=Date.now().toString(36)+Math.random().toString(36).slice(2,7),path=`pdf_temp/${user.uid}/${sid}/margin.pdf`,ref=storage.ref(path);await ref.put(file,{contentType:'application/pdf'});try{const resp=await fetch('/api/pdf-utility/background-cleanup-crop-storage',{method:'POST',headers:{Authorization:`Bearer ${await user.getIdToken()}`,'Content-Type':'application/json'},body:JSON.stringify({storage_path:path,filename:file.name,strength:root.querySelector('[data-opt="strength"]').value,margin_top_mm:Number(root.querySelector('[data-opt="top"]').value||0),margin_bottom_mm:Number(root.querySelector('[data-opt="bottom"]').value||0),margin_left_mm:Number(root.querySelector('[data-opt="left"]').value||0),margin_right_mm:Number(root.querySelector('[data-opt="right"]').value||0)})});if(!resp.ok)throw new Error(await readError(resp));const blob=await readBlob(resp);download(blob,`${filenameBase(file)}_배경및여백제거.pdf`);root.querySelector('.pdfud-result').innerHTML='<div class="pdfud-empty"><div><strong style="display:block;color:#166534;font-size:15px">처리 완료</strong><p>완성 PDF 다운로드가 시작되었습니다.</p></div></div>';setStatus(root,'완료되었습니다.');}finally{await ref.delete().catch(()=>{});}}catch(error){setStatus(root,error.message||'처리 중 오류가 발생했습니다.',true);}finally{btn.disabled=false;}});}
+  function mountBackground(tool){
+    const extra='<div class="pdfud-field"><label>배경 정리 강도</label><select data-opt="strength"><option value="light">약하게</option><option value="medium" selected>보통</option><option value="strong">강하게</option></select></div><div class="pdfud-row four"><div class="pdfud-field"><label>위 mm</label><input data-opt="top" type="number" min="0" max="100" value="0"></div><div class="pdfud-field"><label>아래 mm</label><input data-opt="bottom" type="number" min="0" max="100" value="0"></div><div class="pdfud-field"><label>왼쪽 mm</label><input data-opt="left" type="number" min="0" max="100" value="0"></div><div class="pdfud-field"><label>오른쪽 mm</label><input data-opt="right" type="number" min="0" max="100" value="0"></div></div><div class="pdfud-inline-note">파일당 최대 500MB · 최대 300페이지(페이지 크기와 총 렌더링량 제한 적용). 배경을 160dpi 이미지로 변환하며 텍스트·벡터 편집성은 유지되지 않습니다. 서버 처리이므로 로그인이 필요합니다.</div>';
+    const root=basePanel(tool,extra);stage().appendChild(root);
+    let file=null,busy=false;
+    const input=root.querySelector('.pdfud-file-input'),btn=root.querySelector('.pdfud-run');
+    input.addEventListener('change',()=>{file=input.files?.[0]||null;selected(root,file);if(file)try{fileValid(file,500);}catch(error){file=null;btn.disabled=true;setStatus(root,error.message,true);}});
+    btn.addEventListener('click',async()=>{
+      if(busy)return;
+      let storage=null,path='',resultUrl='',remote=false;
+      try{
+        fileValid(file,500);busy=true;btn.disabled=true;input.disabled=true;
+        const user=window.auth?.currentUser;if(!user)throw new Error('로그인이 필요합니다.');
+        const params={filename:file.name,strength:root.querySelector('[data-opt="strength"]').value};
+        for(const key of ['top','bottom','left','right']){
+          const value=Number(root.querySelector('[data-opt="'+key+'"]').value||0);
+          if(!Number.isFinite(value)||value<0||value>100)throw new Error('여백은 0~100mm 범위로 입력하세요.');
+          params['margin_'+key+'_mm']=value;
+        }
+        await loadScript('pdfudStorageSdk','https://www.gstatic.com/firebasejs/9.23.0/firebase-storage-compat.js',()=>Boolean(window.firebase?.storage));
+        storage=window.firebase.storage();
+        const sid=Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+        path='pdf_temp/'+user.uid+'/'+sid+'/margin.pdf';
+        setStatus(root,'원본 PDF 업로드 중...');
+        try{
+          const task=storage.ref(path).put(file,{contentType:'application/pdf'});
+          await new Promise((resolve,reject)=>task.on('state_changed',s=>setStatus(root,'원본 PDF 업로드 중 '+Math.round(100*s.bytesTransferred/Math.max(1,s.totalBytes))+'%'),reject,resolve));
+        }catch(error){
+          if(typeof window.recoverTemporaryPdfUpload!=='function')throw error;
+          path=await window.recoverTemporaryPdfUpload(error,file,user);
+        }
+        if(window.auth?.currentUser?.uid!==user.uid)throw new Error('로그인 계정이 변경되었습니다.');
+        setStatus(root,'배경 및 여백 처리 중... 대용량 문서는 처리 시간이 길어질 수 있습니다.');
+        const project=window.firebase.app().options.projectId;
+        const resp=await fetch('https://us-central1-'+project+'.cloudfunctions.net/api/api/pdf-utility/background-cleanup-crop-storage',{method:'POST',mode:'cors',credentials:'omit',headers:{Authorization:'Bearer '+await user.getIdToken(),'Content-Type':'application/json'},body:JSON.stringify({...params,storage_path:path})});
+        if(!resp.ok)throw new Error(await readError(resp));
+        let name=filenameBase(file)+'_배경및여백제거.pdf';
+        if((resp.headers.get('content-type')||'').includes('application/json')){
+          const data=await resp.json();if(data?.delivery!=='storage'||!data.download_url)throw new Error('완성 PDF 정보가 올바르지 않습니다.');
+          const url=new URL(data.download_url);
+          if(url.protocol!=='https:'||url.username||url.password||!(url.hostname==='firebasestorage.googleapis.com'||url.hostname==='storage.googleapis.com'||url.hostname.endsWith('.storage.googleapis.com')))throw new Error('안전하지 않은 PDF 다운로드 주소입니다.');
+          remote=true;resultUrl=url.href;name=data.filename||name;
+        }else{
+          const blob=await resp.blob();if(!blob.size)throw new Error('완성 PDF 파일이 비어 있습니다.');
+          resultUrl=URL.createObjectURL(blob);
+        }
+        const result=root.querySelector('.pdfud-result');result.replaceChildren();
+        const a=document.createElement('a');a.className='pdfud-run';a.style.display='inline-block';a.style.width='auto';a.textContent='완성 PDF 다운로드';a.href=resultUrl;a.download=name;a.rel='noopener';result.appendChild(a);a.click();
+        if(!remote){const url=resultUrl;setTimeout(()=>URL.revokeObjectURL(url),600000);}
+        setStatus(root,'처리가 완료되었습니다. 자동 다운로드가 안 되면 결과 다운로드 버튼을 누르세요.');
+      }catch(error){setStatus(root,error.message||'처리 중 오류가 발생했습니다.',true);}
+      finally{if(path&&storage)await storage.ref(path).delete().catch(()=>{});busy=false;input.disabled=false;btn.disabled=!file;}
+    });
+  }
 
   function reset(){visualLoadId++;visualState?.pdf?.destroy?.().catch?.(()=>{});visualState=null;}
   installStyle();

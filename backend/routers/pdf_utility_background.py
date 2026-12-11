@@ -114,42 +114,11 @@ def install(router_module) -> None:
     """Replace the background raster step while keeping the router/API contract."""
     original = router_module._clean_background_document
 
-    def clean_background_document(source, output, strength):
-        if source.page_count > router_module.MAX_BACKGROUND_PAGES:
-            raise ValueError(
-                f"배경색 제거는 최대 {router_module.MAX_BACKGROUND_PAGES}페이지까지 처리할 수 있습니다."
-            )
-        projected_pixels = 0
-        for page in source:
-            projected_pixels += int(
-                page.rect.width * router_module.BACKGROUND_DPI / 72
-                * page.rect.height * router_module.BACKGROUND_DPI / 72
-            )
-            if projected_pixels > router_module.MAX_BACKGROUND_PIXELS:
-                raise ValueError("PDF 해상도와 페이지 수가 배경 제거 처리 한도를 초과합니다.")
-
-        for page in source:
-            pixmap = page.get_pixmap(
-                dpi=router_module.BACKGROUND_DPI,
-                colorspace=router_module.fitz.csRGB,
-                alpha=False,
-                annots=True,
-            )
-            image = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
-            cleaned = clean_image_background(image, strength)
-            jpeg_buffer = router_module.io.BytesIO()
-            cleaned.save(
-                jpeg_buffer,
-                format="JPEG",
-                quality=90,
-                optimize=True,
-                dpi=(router_module.BACKGROUND_DPI, router_module.BACKGROUND_DPI),
-            )
-            new_page = output.new_page(width=page.rect.width, height=page.rect.height)
-            new_page.insert_image(new_page.rect, stream=jpeg_buffer.getvalue())
-            image.close()
-            cleaned.close()
-        return source.page_count
+    def clean_background_document(source, output, strength, **kwargs):
+        # One raster implementation owns validation, memory and output limits.
+        # The existing color-aware paper removal remains the pixel transform.
+        return original(source, output, strength,
+                        image_cleaner=clean_image_background, **kwargs)
 
     clean_background_document.__name__ = original.__name__
     router_module._clean_background_document = clean_background_document

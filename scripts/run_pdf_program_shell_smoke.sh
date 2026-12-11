@@ -115,7 +115,7 @@ run_product_case "pdf-utility-menu-audit-smoke.html" "$OUT_DIR/pdf-utility-menu-
 reset_profile
 run_product_case "certificate-variable-print-smoke.html" "$OUT_DIR/certificate-variable-print-smoke-dom.html" 'data-certificate-vdp-smoke="pass"' 'PASS: unified variable print opens single and multi modes, maps Excel fields, previews 21-up A3 and saves layout'
 reset_profile
-run_product_case "print-specialists-launch-smoke.html" "$OUT_DIR/print-specialists-launch-smoke-dom.html" 'data-print-specialists-smoke="pass"' 'PASS: variable data, scan cleanup and duplex alignment open real Korean print specialist workspaces'
+run_product_case "print-specialists-launch-smoke.html" "$OUT_DIR/print-specialists-launch-smoke-dom.html" 'data-print-specialists-smoke="pass"' 'PASS: variable data and scan cleanup open real Korean print specialist workspaces; duplex popup removed'
 reset_profile
 run_product_case "pdf-utility-curated-core-smoke.html" "$OUT_DIR/pdf-utility-curated-core-smoke-dom.html" 'data-pdf-utility-curated-core-smoke="pass"' 'PASS: curated PDF Utility keeps 18 essential workflows, removes metadata/form cleanup tools, moves page cleanup/extract to edit/security, uses the renamed print auto-fix tool, and keeps the enlarged centered layout'
 reset_profile

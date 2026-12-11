@@ -19,8 +19,8 @@ def test_three_print_specialists_are_inside_existing_five_programs():
     assert "id:'pdf-booklet'" in main
     assert "/js/print-specialists/ui.js?v=20261029-1" in smart
     assert "/js/print-specialists/variable-data.js?v=20261028-1" in smart
-    assert "/js/print-specialists/ui.js?v=20261029-1" in advanced
-    assert "/js/print-specialists/duplex-align.js?v=20261028-1" in advanced
+    assert "/js/print-specialists/ui.js" not in advanced
+    assert "/js/print-specialists/duplex-align.js" not in advanced
     assert '<span class="tool-name">스캔 문서 깨끗하게</span>' in suite
     assert "'대형 분할 출력','스캔 문서 깨끗하게'" in curated
     assert "PDF_SUITE_SPECIALISTS_UI_MARKER" in hosting
@@ -57,17 +57,18 @@ def test_scan_cleanup_is_real_image_processing_not_ocr_claim():
         assert marker in src
 
 
-def test_duplex_produces_vector_preserving_pdf_and_calibration_sheets():
-    src = read("js/print-specialists/duplex-align.js")
-    for marker in (
-        "ui.register('duplex'", "시험용 양면 정렬표", "window.PDFLib.PDFDocument.create()",
-        "FRONT (PAGE 1)", "BACK (PAGE 2)", "ctx.download(await pdf.save()",
-        "values()", "Math.abs(x)>15", "out.embedPdf(inputBytes,pages.map((_,index)=>index))",
-        "dest.drawPage(embedded[i],", "i%2===0", "i%2===1",
-        "window.PDFLib.PDFDocument.load(", "localStorage.setItem(",
-        "localStorage.getItem(", "button.id='dxLaunch'"
-    ):
-        assert marker in src
+def test_removed_duplex_popup_does_not_remove_core_editor_alignment():
+    html = read("pdf-editor-advanced/index.html")
+    state = read("js/pdf-editor-advanced/state.js")
+    app = read("js/pdf-editor-advanced/app.js")
+    assert not (ROOT / "js/print-specialists/duplex-align.js").exists()
+    assert "duplex-align.js" not in html and "dxLaunch" not in html
+    assert 'id="facingPages"' in html
+    assert 'id="offsetXRange"' in html and 'id="offsetYRange"' in html
+    assert "facing_pages: !!advancedState.margins.facingPages" in state
+    assert "offset_x_mm: page.offsetX" in state
+    assert "offset_y_mm: page.offsetY" in state
+    assert "offsetXRange" in app and "offsetYRange" in app
 
 
 def test_new_tools_have_user_guides_and_valid_javascript():
@@ -77,15 +78,14 @@ def test_new_tools_have_user_guides_and_valid_javascript():
         "js/program-manuals/pdf-suite.js",
     ]
     for path in manual_paths:
-        expected_date = '2026-12-11' if path.endswith('pdf-editor-advanced.js') else '2026-12-10'
+        expected_date = '2026-12-11'
         assert f"updated: '{expected_date}'" in read(path)
     assert "엑셀 명단 자동 출력" in read(manual_paths[0])
-    assert "양면 인쇄 위치 맞추기" in read(manual_paths[1])
+    assert "양면 인쇄 위치 맞추기" not in read(manual_paths[1])
+    assert "양면 마주보기" in read(manual_paths[1])
     assert "스캔 문서 깨끗하게" in read(manual_paths[2])
     shared = read("js/print-specialists/ui.js")
-    duplex = read("js/print-specialists/duplex-align.js")
     variable = read("js/print-specialists/variable-data.js")
-    assert "out.embedPdf(inputBytes,pages.map((_,index)=>index))" in duplex
     assert "qrcodejs@1.0.0/qrcode.min.js" in shared
     assert "new window.QRCode(holder," in variable
     assert "canvas.toDataURL('image/png')" in variable
@@ -96,7 +96,6 @@ def test_new_tools_have_user_guides_and_valid_javascript():
         "js/print-specialists/ui.js",
         "js/print-specialists/variable-data.js",
         "js/print-specialists/scan-cleanup.js",
-        "js/print-specialists/duplex-align.js",
     ):
         check = subprocess.run(
             ["node", "--check", str(ROOT / path)],

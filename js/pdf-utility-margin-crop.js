@@ -12,7 +12,7 @@
     path.endsWith('/tools/preflight.html')
   )) return;
 
-  const MAX_FILE_BYTES = 200 * 1024 * 1024;
+  const MAX_FILE_BYTES = 500 * 1024 * 1024;
   const $ = (id) => document.getElementById(id);
 
   function installStyles() {
@@ -176,7 +176,6 @@
   async function runCombined(event) {
     if (!isBackgroundDialog()) return false;
     const margins = readMargins();
-    if (!hasMargin(margins)) return false;
 
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -188,7 +187,7 @@
       return true;
     }
     if (Number(file.size || 0) > MAX_FILE_BYTES) {
-      if (typeof window.showError === 'function') window.showError('PDF 한 파일은 최대 200MB까지 처리할 수 있습니다.');
+      if (typeof window.showError === 'function') window.showError('PDF 한 파일은 최대 500MB까지 처리할 수 있습니다.');
       return true;
     }
 
@@ -210,15 +209,17 @@
       storageInstance = await ensureStorage();
       const session = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
       storagePath = `pdf_temp/${user.uid}/${session}/background-margin.pdf`;
-      await storageInstance.ref(storagePath).put(file, { contentType: 'application/pdf' });
+      try { await storageInstance.ref(storagePath).put(file, { contentType: 'application/pdf' }); }
+      catch (error) { if (typeof window.recoverTemporaryPdfUpload !== 'function') throw error; storagePath = await window.recoverTemporaryPdfUpload(error, file, user); }
 
       if (typeof window.setProgress === 'function') window.setProgress(48, '⬜', '서버에서 배경색과 가장자리 내용 제거 중');
       const token = await user.getIdToken(true);
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 285000);
+      const timer = setTimeout(() => controller.abort(), 540000);
       let response;
       try {
-        response = await fetch('/api/pdf-utility/background-cleanup-crop-storage', {
+        response = await fetch(`https://us-central1-${firebase.app().options.projectId}.cloudfunctions.net/api/api/pdf-utility/background-cleanup-crop-storage`, {
+          mode: 'cors', credentials: 'omit',
           method: 'POST',
           headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
           body: JSON.stringify({

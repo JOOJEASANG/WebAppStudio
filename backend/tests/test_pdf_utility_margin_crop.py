@@ -33,3 +33,29 @@ def test_margin_removal_rejects_margins_larger_than_page():
             assert "페이지 크기" in str(exc)
     finally:
         document.close()
+
+
+def test_large_cleanup_processes_more_than_legacy_page_limit():
+    from routers.pdf_utility_margin_crop import _clean_large_background_crop
+    with fitz.open() as source, fitz.open() as output:
+        for _ in range(110):
+            page = source.new_page(width=72, height=72)
+            page.draw_rect(page.rect, fill=(0.5, 0.5, 0.5))
+        assert _clean_large_background_crop(source, output, "medium", {"top": 3, "bottom": 0, "left": 0, "right": 0}) == 110
+        assert output.page_count == 110
+        assert output[0].rect.width == 72
+        pix = output[0].get_pixmap()
+        assert min(pix.pixel(30, 2)) > 230
+        assert max(pix.pixel(30, 30)) < 230
+
+
+def test_large_cleanup_rejects_giant_page_before_render_and_nonfinite_margins():
+    import pytest
+    from routers.pdf_utility_margin_crop import _clean_large_background_crop, _margin
+    with fitz.open() as source, fitz.open() as output:
+        source.new_page(width=4000, height=4000)
+        with pytest.raises(ValueError, match="한 페이지"):
+            _clean_large_background_crop(source, output, "medium", {"top": 0, "bottom": 0, "left": 0, "right": 0})
+        assert output.page_count == 0
+    with pytest.raises(ValueError):
+        _margin("nan", "위")

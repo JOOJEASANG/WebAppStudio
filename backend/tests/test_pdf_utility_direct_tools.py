@@ -40,7 +40,7 @@ def test_pdf_utility_menu_has_direct_workflow_bridge():
     assert "pdfUtilityStageBody" in hook
     assert "pdf-utility-direct-hook-v3" in hook
     assert "pdf-utility-direct-hook-v2" in hook  # compatibility marker
-    assert "direct-tool-large-storage.js?v=20261029-1" in hook
+    assert "direct-tool-large-storage.js?v=20261211-1" in hook
     assert "clean-ui.js?v=20261028-1" in hook
     assert "centered-workspace-fixes.js" not in hook
     assert "pdf-utility-large-storage-v1" in large
@@ -54,11 +54,24 @@ def test_direct_bridge_is_hosted_before_protected_guard_and_browser_smoked():
     for marker in (
         "data-pdf-suite-direct-tool-bridge",
         "data-pdf-suite-direct-tool-hook",
-        "direct-tool-bridge.js?v=20261029-3",
-        "direct-tool-hook.js?v=20261029-1",
+        "direct-tool-bridge.js?v=20261211-1",
+        "direct-tool-hook.js?v=20261211-1",
     ):
         assert marker in hosting
 
     assert hosting.index("PDF_SUITE_DIRECT_BRIDGE_MARKER") < hosting.index("PDF_SUITE_PROTECTED_GUARD_MARKER")
     assert "pdf-utility-direct-tools-smoke.html" in runner
     assert "PDF Utility menu opens exact workflows directly without a legacy intermediate page" in runner
+
+def test_background_cleanup_uses_storage_above_20mb_and_dedicated_500mb_limit():
+    bridge = BRIDGE.read_text(encoding="utf-8")
+    large = LARGE.read_text(encoding="utf-8")
+    legacy = (ROOT / "js/pdf-utility-margin-crop.js").read_text(encoding="utf-8")
+    assert "fileValid(file,500)" in bridge
+    assert "const threshold=DIRECT_MAX;" in large
+    assert "const DIRECT_MAX=20*MIB;" in large
+    assert "LEGACY_STORAGE_MAX" not in large
+    assert "MAX_FILE_BYTES = 500 * 1024 * 1024" in legacy
+    assert "if (!hasMargin(margins)) return false;" not in legacy
+    assert "recoverTemporaryPdfUpload" in bridge and "recoverTemporaryPdfUpload" in legacy
+    assert "cloudfunctions.net/api" in bridge and "cloudfunctions.net/api" in large

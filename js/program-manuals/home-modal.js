@@ -2,7 +2,7 @@
   'use strict';
   if (window.ProgramManualHomeModal) return;
 
-  const VERSION = '20260918-1';
+  const VERSION = '20261211-1';
   const SCRIPT_BY_PROGRAM = Object.freeze({
     'print-checker': '/js/program-manuals/print-checker.js',
     'ai-design-maker': '/js/program-manuals/ai-design-maker.js',

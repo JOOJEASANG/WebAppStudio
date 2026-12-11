@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 import logging
+import math
 import re
 import shutil
 import tempfile
@@ -354,19 +355,27 @@ def _background_lut(strength: str) -> list[int]:
     return table
 
 
-def _clean_background_document(source: fitz.Document, output: fitz.Document, strength: str) -> int:
-    if source.page_count > MAX_BACKGROUND_PAGES:
-        raise ValueError(f"배경색 제거는 최대 {MAX_BACKGROUND_PAGES}페이지까지 처리할 수 있습니다.")
+def _clean_background_document(
+    source: fitz.Document, output: fitz.Document, strength: str, *,
+    max_pages: int | None = None, max_pixels: int | None = None,
+    max_page_pixels: int | None = None, max_encoded_bytes: int | None = None,
+    image_transform=None, image_cleaner=None,
+) -> int:
+    page_limit = MAX_BACKGROUND_PAGES if max_pages is None else max_pages
+    pixel_limit = MAX_BACKGROUND_PIXELS if max_pixels is None else max_pixels
+    if source.page_count > page_limit:
+        raise ValueError(f"배경색 제거는 최대 {page_limit}페이지까지 처리할 수 있습니다.")
     projected_pixels = 0
     for page in source:
-        projected_pixels += int(
-            page.rect.width * BACKGROUND_DPI / 72
-            * page.rect.height * BACKGROUND_DPI / 72
-        )
-        if projected_pixels > MAX_BACKGROUND_PIXELS:
+        page_pixels = math.ceil(page.rect.width * BACKGROUND_DPI / 72) * math.ceil(page.rect.height * BACKGROUND_DPI / 72)
+        if max_page_pixels is not None and page_pixels > max_page_pixels:
+            raise ValueError("한 페이지의 렌더링 크기가 너무 큽니다. 대형 페이지를 분리해 주세요.")
+        projected_pixels += page_pixels
+        if projected_pixels > pixel_limit:
             raise ValueError("PDF 해상도와 페이지 수가 배경 제거 처리 한도를 초과합니다.")
 
     lut = _background_lut(strength)
+    encoded_bytes = 0
     for page in source:
         pixmap = page.get_pixmap(
             dpi=BACKGROUND_DPI,
@@ -374,20 +383,24 @@ def _clean_background_document(source: fitz.Document, output: fitz.Document, str
             alpha=False,
             annots=True,
         )
-        image = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
-        cleaned = image.point(lut * 3)
-        jpeg_buffer = io.BytesIO()
-        cleaned.save(
-            jpeg_buffer,
-            format="JPEG",
-            quality=90,
-            optimize=True,
-            dpi=(BACKGROUND_DPI, BACKGROUND_DPI),
-        )
-        new_page = output.new_page(width=page.rect.width, height=page.rect.height)
-        new_page.insert_image(new_page.rect, stream=jpeg_buffer.getvalue())
-        image.close()
-        cleaned.close()
+        with Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples) as image:
+            del pixmap
+            with (image_cleaner(image, strength) if image_cleaner else image.point(lut * 3)) as cleaned, io.BytesIO() as jpeg_buffer:
+                if image_transform is not None:
+                    image_transform(cleaned, page.rect)
+                cleaned.save(
+                    jpeg_buffer, format="JPEG", quality=90, optimize=True,
+                    dpi=(BACKGROUND_DPI, BACKGROUND_DPI),
+                )
+                jpeg = jpeg_buffer.getvalue()
+                encoded_bytes += len(jpeg)
+                if max_encoded_bytes is not None and encoded_bytes > max_encoded_bytes:
+                    raise ValueError("배경 제거 결과 파일이 안전 처리 용량을 초과합니다. PDF를 나누어 처리하세요.")
+                new_page = output.new_page(width=page.rect.width, height=page.rect.height)
+                new_page.insert_image(new_page.rect, stream=jpeg)
+                del jpeg
+        if max_page_pixels is not None:
+            fitz.TOOLS.store_shrink(100)
     return source.page_count
 
 

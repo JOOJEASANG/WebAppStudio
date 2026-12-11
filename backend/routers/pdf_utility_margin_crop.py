@@ -1,6 +1,7 @@
 """Combined background cleanup + margin content removal for PDF Utility."""
 from __future__ import annotations
 
+import math
 import shutil
 import tempfile
 from pathlib import Path
@@ -22,6 +23,10 @@ from routers.pdf_utility import (
 
 pdf_utility_margin_crop_bp = Blueprint("pdf_utility_margin_crop", __name__)
 MAX_MARGIN_MM = 100.0
+MAX_CLEANUP_PAGES = 300
+MAX_CLEANUP_PIXELS = 800_000_000
+MAX_CLEANUP_PAGE_PIXELS = 25_000_000
+MAX_CLEANUP_ENCODED_BYTES = 500 * 1024 * 1024
 MM_TO_PT = 72.0 / 25.4
 
 
@@ -30,7 +35,7 @@ def _margin(value, label: str) -> float:
         number = float(value or 0)
     except (TypeError, ValueError) as exc:
         raise ValueError(f"{label} 여백은 숫자로 입력하세요.") from exc
-    if number < 0 or number > MAX_MARGIN_MM:
+    if not math.isfinite(number) or number < 0 or number > MAX_MARGIN_MM:
         raise ValueError(f"{label} 여백은 0~{MAX_MARGIN_MM:g}mm 범위입니다.")
     return number
 
@@ -63,6 +68,38 @@ def _remove_margin_content(document: fitz.Document, margins_mm: dict[str, float]
             page.apply_redactions()
 
 
+def _validate_margin_size(rect, margins_mm):
+    if (margins_mm["left"] + margins_mm["right"]) * MM_TO_PT >= rect.width or (margins_mm["top"] + margins_mm["bottom"]) * MM_TO_PT >= rect.height:
+        raise ValueError("입력한 여백이 페이지 크기보다 큽니다. 네 방향 여백의 합을 페이지 크기보다 작게 입력하세요.")
+
+
+def _white_image_margins(image, rect, margins_mm):
+    # Apply to the raster before JPEG encoding; avoid a second document-wide
+    # redaction pass that decompresses/re-encodes every large image.
+    _validate_margin_size(rect, margins_mm)
+    w, h = image.size
+    l = round(margins_mm["left"] * MM_TO_PT / rect.width * w)
+    r = round(margins_mm["right"] * MM_TO_PT / rect.width * w)
+    t = round(margins_mm["top"] * MM_TO_PT / rect.height * h)
+    b = round(margins_mm["bottom"] * MM_TO_PT / rect.height * h)
+    for box in [(0, 0, w, t), (0, h-b, w, h), (0, t, l, h-b), (w-r, t, w, h-b)]:
+        if box[2] > box[0] and box[3] > box[1]:
+            image.paste((255, 255, 255), box)
+
+
+def _clean_large_background_crop(source, output, strength, margins_mm):
+    if source.page_count > MAX_CLEANUP_PAGES:
+        raise ValueError(f"배경/여백 제거는 최대 {MAX_CLEANUP_PAGES}페이지까지 처리할 수 있습니다.")
+    for page in source:
+        _validate_margin_size(page.rect, margins_mm)
+    return _clean_background_document(
+        source, output, strength, max_pages=MAX_CLEANUP_PAGES,
+        max_pixels=MAX_CLEANUP_PIXELS, max_page_pixels=MAX_CLEANUP_PAGE_PIXELS,
+        max_encoded_bytes=MAX_CLEANUP_ENCODED_BYTES,
+        image_transform=lambda image, rect: _white_image_margins(image, rect, margins_mm),
+    )
+
+
 @pdf_utility_margin_crop_bp.route("/background-cleanup-crop-storage", methods=["POST"])
 @require_auth
 def background_cleanup_crop_storage(uid):
@@ -90,8 +127,7 @@ def background_cleanup_crop_storage(uid):
             if source.page_count == 0:
                 raise ValueError("PDF에 페이지가 없습니다.")
             output = fitz.open()
-            page_count = _clean_background_document(source, output, strength)
-            _remove_margin_content(output, margins_mm)
+            page_count = _clean_large_background_crop(source, output, strength, margins_mm)
             output_path = temp_dir / "cleaned-margin.pdf"
             output.save(str(output_path), garbage=4, deflate=True, deflate_images=True)
         finally:
