@@ -376,3 +376,10 @@ export function updateManualTrimDimensions(width, height) {
   advancedState.paper.trimMode = 'manual';
   if (!advancedState.paper.trimWidthMm || !advancedState.paper.trimHeightMm) advancedState.paper.cropMarks = false;
 }
+
+// Only the trim change handler owns the mutation. Checkpoint before applying
+// the new dimensions; legacy delegated input listeners must not write state.
+export function commitManualTrimDimensions(width, height) {
+  if (advancedState.pages.length) checkpoint('재단 사이즈');
+  updateManualTrimDimensions(width, height);
+}

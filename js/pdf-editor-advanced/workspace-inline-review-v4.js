@@ -1,4 +1,4 @@
-import { advancedState, selectedPage, isSheetLayoutMode, checkpoint, emitStateChange, updateManualTrimDimensions } from './state.js';
+import { advancedState, selectedPage, isSheetLayoutMode, checkpoint, emitStateChange, commitManualTrimDimensions } from './state.js';
 import { currentLayout, outputPagePoints, renderThumbnail } from './preview.js';
 
 const $ = id => document.getElementById(id);
@@ -227,7 +227,7 @@ function installSizeInspector() {
   const applyManual = () => {
     const width = $('advancedTrimWidth').value;
     const height = $('advancedTrimHeight').value;
-    updateManualTrimDimensions(width, height);
+    commitManualTrimDimensions(width, height);
     trimMode = advancedState.paper.trimMode;
     trimWidthMm = advancedState.paper.trimWidthMm;
     trimHeightMm = advancedState.paper.trimHeightMm;
@@ -238,7 +238,6 @@ function installSizeInspector() {
   };
   for (const id of ['advancedTrimWidth','advancedTrimHeight']) {
     $(id).addEventListener('change', () => {
-      if (advancedState.pages.length) checkpoint('재단 사이즈');
       applyManual();
     });
   }
@@ -251,6 +250,7 @@ function installSizeInspector() {
     advancedState.paper.trimWidthMm = 0;
     advancedState.paper.trimHeightMm = 0;
     advancedState.paper.cropMarks = false;
+    emitStateChange('trim-auto');
     window.dispatchEvent(new Event('resize'));
     syncSizeInspector();
     scheduleGuide();

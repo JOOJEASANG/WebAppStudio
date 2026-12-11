@@ -192,13 +192,4 @@ advancedState.pages.forEach(ensureSourceSize);
 syncUi();
 window.addEventListener('pdf-advanced-state-change', handleStateChange);
 $('pageList')?.addEventListener('click', () => setTimeout(syncUi, 0));
-document.addEventListener('input', event => {
-  if (event.target?.id === 'advancedTrimWidth' || event.target?.id === 'advancedTrimHeight')
-    queueMicrotask(syncUi);
-});
-document.addEventListener('click', event => {
-  if (event.target?.id !== 'advancedTrimAuto') return;
-  advancedState.paper.cropMarks = false;
-  queueMicrotask(() => render('trim-auto'));
-});
 document.documentElement.dataset.pdfAdvancedPaperSize = 'actual-size-sheet-v2';
