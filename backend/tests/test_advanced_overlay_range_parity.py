@@ -38,3 +38,14 @@ def test_advanced_overlay_ranges_reject_reversed():
         request(page_numbers={"start_page":4,"end_page":2})
     with pytest.raises(ValueError):
         request(header_footer={"start_page":4,"end_page":2})
+
+def test_legacy_shared_page_number_model_is_accepted_without_implicit_layout_change():
+    from models.schemas import PageNumberSettings
+    legacy = PageNumberSettings(enabled=True, start=0)
+    restored = request(page_numbers=legacy)
+    assert restored.page_numbers.enabled
+    assert restored.page_numbers.start == 0
+    assert restored.page_numbers.auto_reserve_space is False
+    explicit = request(page_numbers=PageNumberSettings(enabled=True, auto_reserve_space=True))
+    assert explicit.page_numbers.auto_reserve_space is True
+    assert request(page_numbers=legacy.model_dump(exclude_unset=True)).page_numbers == restored.page_numbers

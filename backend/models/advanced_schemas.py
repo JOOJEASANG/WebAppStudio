@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from typing import Literal
 
 from models.schemas import HeaderFooterSettings, PageEraseRegion, PageNumberSettings
@@ -100,6 +100,15 @@ class PdfAdvancedProcessRequest(BaseModel):
     margins: AdvancedMarginSettings = Field(default_factory=AdvancedMarginSettings)
     header_footer: HeaderFooterSettings = Field(default_factory=HeaderFooterSettings)
     page_numbers: AdvancedPageNumberSettings = Field(default_factory=AdvancedPageNumberSettings)
+
+    @field_validator("page_numbers", mode="before")
+    @classmethod
+    def accept_shared_page_number_settings(cls, value):
+        if isinstance(value, PageNumberSettings) and not isinstance(value, AdvancedPageNumberSettings):
+            # Preserve explicitly supplied options; the advanced editor's
+            # historical default is to keep content geometry unchanged.
+            return value.model_dump(exclude_unset=True)
+        return value
 
     @model_validator(mode="after")
     def propagate_overlay_margins(self):
