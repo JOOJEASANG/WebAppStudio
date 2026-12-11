@@ -20,7 +20,15 @@ function installStyles() {
     .advanced-right-tab[aria-selected="true"]{background:#fff;color:#12396d;box-shadow:0 1px 4px rgba(15,23,42,.12)}
     .advanced-right-tab:focus-visible{outline:2px solid #3b82f6;outline-offset:1px}
 
-    .advanced-page-sidebar .workspace-toolbar{order:1;flex:0 0 auto!important;margin:0 0 8px!important}
+    .advanced-page-sidebar .workspace-toolbar{order:1;flex:0 0 auto!important;margin:0 0 8px!important;padding:7px!important}
+    .advanced-page-sidebar .workspace-toolbar .toolbar-actions{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(36px,1fr) repeat(2,minmax(0,1fr))!important;gap:4px!important;align-items:center!important}
+    .advanced-page-sidebar .workspace-toolbar .toolbar-actions button{display:flex!important;align-items:center!important;justify-content:center!important;height:34px!important;padding:0!important;min-width:0!important}
+    .advanced-page-sidebar .workspace-toolbar .toolbar-actions button[aria-pressed="true"]{background:#e8f0ff!important;border-color:#93b4ed!important;color:#1d4ed8!important}
+    .advanced-page-sidebar .workspace-toolbar .toolbar-actions button svg,.advanced-page-sidebar .page-section>.pair-nav button svg{width:18px;height:18px;flex:none}
+    .advanced-page-sidebar .workspace-toolbar #zoomLabel{font-variant-numeric:tabular-nums;white-space:nowrap;font-size:10px!important}
+    .advanced-page-sidebar .page-section>.pair-nav button{display:flex!important;align-items:center!important;justify-content:center!important}
+    .advanced-page-sidebar .page-section>.pair-nav #pairPageLabel{background:#f1f5f9;border-radius:7px;padding:8px 6px;font-variant-numeric:tabular-nums}
+    .advanced-page-sidebar .workspace-toolbar button:focus-visible,.advanced-page-sidebar .pair-nav button:focus-visible{outline:2px solid #2563eb;outline-offset:1px}
     .advanced-page-sidebar .page-section{order:2!important;display:flex!important;flex-direction:column!important;flex:1 1 auto!important;min-height:0!important;padding:0!important;border:0!important}
     .advanced-page-sidebar .section-title-row{flex:0 0 auto!important;margin:0 2px 7px!important}
     .advanced-page-sidebar .page-section>.pair-nav{flex:0 0 auto!important;margin:0 0 9px!important}
@@ -40,7 +48,12 @@ function installStyles() {
     .advanced-settings-scroller .advanced-trim-inputs label{font-size:9px!important;font-weight:900!important;color:#475569!important}
     .advanced-settings-scroller .advanced-trim-inputs input{width:100%!important;min-width:0!important}
     .advanced-settings-scroller .advanced-trim-auto{grid-column:1/-1!important;width:100%!important;margin-top:2px!important}
-    .advanced-settings-title{font-size:10px;font-weight:900;color:#12396d;margin:0 0 8px}
+    .advanced-settings-title{font-size:10px;font-weight:900;color:#12396d;margin:0;cursor:pointer;padding:5px 0}
+    .advanced-trim-details:not([open])>.advanced-trim-inputs,.advanced-trim-details:not([open])>.advanced-trim-help{display:none!important}
+    .advanced-trim-details[open]>.advanced-settings-title{margin-bottom:8px}
+    .advanced-trim-help{font-size:10px;color:#64748b;line-height:1.5;margin:7px 0 0}
+    .advanced-settings-scroller .advanced-trim-details .advanced-trim-inputs{grid-template-columns:minmax(0,1fr) 12px minmax(0,1fr) 26px!important}
+    .advanced-settings-scroller .advanced-trim-details .advanced-trim-inputs label{grid-column:1/-1}
     .advanced-settings-scroller .advanced-settings-section{display:block!important;margin:0!important;padding:12px 0!important;border-top:1px solid #edf1f5!important;background:transparent!important;position:static!important;box-shadow:none!important}
     .advanced-settings-scroller #advancedPaperSizeSection{border-top:0!important}
     .advanced-settings-scroller .advanced-settings-section .section-title{font-size:10px!important;font-weight:900!important;color:#12396d!important;margin-bottom:8px!important}
@@ -159,10 +172,18 @@ function moveSizeSummaryToCanvas(inspector) {
 
 function prepareTrimSettings(inspector) {
   if (!inspector || inspector.querySelector('.advanced-settings-title')) return;
-  const title = document.createElement('div');
+  const inputs = inspector.querySelector('.advanced-trim-inputs');
+  if (!inputs) return;
+  const details = document.createElement('details');
+  details.className = 'advanced-trim-details';
+  const title = document.createElement('summary');
   title.className = 'advanced-settings-title';
-  title.textContent = '재단 사이즈';
-  inspector.insertBefore(title, inspector.firstChild);
+  title.textContent = '재단 사이즈 (선택 설정)';
+  const help = document.createElement('p');
+  help.className = 'advanced-trim-help';
+  help.textContent = '재단표시가 필요할 때만 완성 가로·세로(mm)를 입력하세요. PDF 페이지 크기는 변경하지 않습니다.';
+  inspector.insertBefore(details, inputs);
+  details.append(title, inputs, help);
 }
 
 function syncPaperStatus() {

@@ -1,4 +1,4 @@
-import { advancedState, selectedPage, isSheetLayoutMode } from './state.js';
+import { advancedState, selectedPage, isSheetLayoutMode, checkpoint, emitStateChange, commitManualTrimDimensions } from './state.js';
 import { currentLayout, outputPagePoints, renderThumbnail } from './preview.js';
 
 const $ = id => document.getElementById(id);
@@ -225,23 +225,24 @@ function installSizeInspector() {
   toolbar.insertAdjacentElement('afterend', inspector);
 
   const applyManual = () => {
-    trimWidthMm = Math.max(0, Math.min(1200, Number($('advancedTrimWidth')?.value) || 0));
-    trimHeightMm = Math.max(0, Math.min(1200, Number($('advancedTrimHeight')?.value) || 0));
-    trimMode = 'manual';
-    advancedState.paper.trimMode = 'manual';
-    advancedState.paper.trimWidthMm = trimWidthMm;
-    advancedState.paper.trimHeightMm = trimHeightMm;
+    const width = $('advancedTrimWidth').value;
+    const height = $('advancedTrimHeight').value;
+    commitManualTrimDimensions(width, height);
+    trimMode = advancedState.paper.trimMode;
+    trimWidthMm = advancedState.paper.trimWidthMm;
+    trimHeightMm = advancedState.paper.trimHeightMm;
+    emitStateChange('trim-size');
     syncSizeInspector();
     scheduleGuide();
+    window.dispatchEvent(new Event('resize'));
   };
-  $('advancedTrimWidth').addEventListener('change', applyManual);
-  $('advancedTrimHeight').addEventListener('change', applyManual);
-  $('advancedTrimWidth').addEventListener('input', applyManual);
-  $('advancedTrimHeight').addEventListener('input', applyManual);
   for (const id of ['advancedTrimWidth','advancedTrimHeight']) {
-    $(id).addEventListener('change', () => window.dispatchEvent(new Event('resize')));
+    $(id).addEventListener('change', () => {
+      applyManual();
+    });
   }
   $('advancedTrimAuto').addEventListener('click', () => {
+    if (advancedState.pages.length) checkpoint('재단 사이즈 초기화');
     trimMode = 'auto';
     trimWidthMm = 0;
     trimHeightMm = 0;
@@ -249,6 +250,7 @@ function installSizeInspector() {
     advancedState.paper.trimWidthMm = 0;
     advancedState.paper.trimHeightMm = 0;
     advancedState.paper.cropMarks = false;
+    emitStateChange('trim-auto');
     window.dispatchEvent(new Event('resize'));
     syncSizeInspector();
     scheduleGuide();
@@ -335,8 +337,8 @@ function syncSizeInspector() {
   widthInput.disabled = false;
   heightInput.disabled = false;
   $('advancedTrimAuto').disabled = false;
-  if (document.activeElement !== widthInput) widthInput.value = trim.width > 0 ? trim.width.toFixed(1) : '';
-  if (document.activeElement !== heightInput) heightInput.value = trim.height > 0 ? trim.height.toFixed(1) : '';
+  if (document.activeElement !== widthInput) widthInput.value = trimMode === 'manual' && trimWidthMm > 0 ? trimWidthMm.toFixed(1) : '';
+  if (document.activeElement !== heightInput) heightInput.value = trimMode === 'manual' && trimHeightMm > 0 ? trimHeightMm.toFixed(1) : '';
   actualText.textContent = `${actual.width.toFixed(1)} × ${actual.height.toFixed(1)} mm`;
   presetText.textContent = trim.width > 0 && trim.height > 0
     ? `직접 ${trim.width.toFixed(1)} × ${trim.height.toFixed(1)} mm`
@@ -345,7 +347,7 @@ function syncSizeInspector() {
   const bleedY = (actual.height - trim.height) / 2;
   const invalid = bleedX < -0.25 || bleedY < -0.25;
   status.classList.toggle('warn', invalid);
-  if (!trim.width || !trim.height) status.textContent = '재단 가로·세로를 입력해야 재단표시를 사용할 수 있습니다';
+  if (!trim.width || !trim.height) status.textContent = '재단 미설정';
   else if (invalid) status.textContent = '재단사이즈가 파일보다 큽니다';
   else if (Math.abs(bleedX - bleedY) < 0.15) status.textContent = `재단여유 사방 ${Math.max(0, bleedX).toFixed(1)} mm`;
   else status.textContent = `재단여유 좌우 ${Math.max(0, bleedX).toFixed(1)} · 상하 ${Math.max(0, bleedY).toFixed(1)} mm`;

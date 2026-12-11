@@ -95,7 +95,7 @@ function installSection() {
     </div>
     <button id="advancedPaperCenter" class="advanced-paper-center" type="button">선택 페이지 용지 가운데 배치</button>
     <div id="advancedPaperSummary" class="advanced-paper-summary"></div>
-    <p class="hint">인쇄용지를 선택하면 <strong>100%가 원본 실제 mm 크기</strong>입니다. <strong>재단표시는 오른쪽 ‘재단 사이즈’ 가로·세로를 직접 입력한 경우에만</strong> 켤 수 있습니다. 용지 가장자리나 원본 PDF 크기에는 표시하지 않습니다.</p>
+    <p class="hint">인쇄용지를 선택하면 <strong>100%가 원본 실제 mm 크기</strong>입니다. <strong>재단표시는 오른쪽 ‘재단 사이즈 (선택 설정)’을 펼쳐 가로·세로를 직접 입력한 경우에만</strong> 켤 수 있습니다. 용지 가장자리나 원본 PDF 크기에는 표시하지 않습니다.</p>
   `;
   marginSection.parentElement.insertBefore(section, marginSection);
 
@@ -192,13 +192,4 @@ advancedState.pages.forEach(ensureSourceSize);
 syncUi();
 window.addEventListener('pdf-advanced-state-change', handleStateChange);
 $('pageList')?.addEventListener('click', () => setTimeout(syncUi, 0));
-document.addEventListener('input', event => {
-  if (event.target?.id === 'advancedTrimWidth' || event.target?.id === 'advancedTrimHeight')
-    queueMicrotask(syncUi);
-});
-document.addEventListener('click', event => {
-  if (event.target?.id !== 'advancedTrimAuto') return;
-  advancedState.paper.cropMarks = false;
-  queueMicrotask(() => render('trim-auto'));
-});
 document.documentElement.dataset.pdfAdvancedPaperSize = 'actual-size-sheet-v2';

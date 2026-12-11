@@ -7,7 +7,7 @@ if (!globalThis.CustomEvent) {
     constructor(type, options = {}) { super(type); this.detail = options.detail; }
   };
 }
-const { advancedState, checkpoint, undo, resetAllState, serializeSettings, overlayRange, overlayApplies, sectionMatches, reservedContentMargins, validateOutputMargins } = await import('../js/pdf-editor-advanced/state.js');
+const { advancedState, checkpoint, undo, resetAllState, serializeSettings, overlayRange, overlayApplies, sectionMatches, reservedContentMargins, validateOutputMargins, updateManualTrimDimensions, trimSizeMmForPage, commitManualTrimDimensions } = await import('../js/pdf-editor-advanced/state.js');
 
 test('reset preserves references held by live editor input handlers', () => {
   const original = {
@@ -86,4 +86,38 @@ test('number space validation uses output paper instead of small source dimensio
   advancedState.paper.customHeightMm=20;
   advancedState.margins.top=15;
   assert.throws(()=>validateOutputMargins(page,1,1),/여백 합계/);
+});
+
+test('manual trim keeps a single dimension until the second is entered and disables incomplete marks', () => {
+  resetAllState();
+  updateManualTrimDimensions('148.5','');
+  assert.equal(advancedState.paper.trimWidthMm,148.5);
+  assert.equal(advancedState.paper.trimHeightMm,0);
+  assert.equal(trimSizeMmForPage({}).width,0);
+  updateManualTrimDimensions('148.5','210');
+  assert.equal(trimSizeMmForPage({}).width,148.5);
+  assert.equal(trimSizeMmForPage({}).height,210);
+  advancedState.paper.cropMarks=true;
+  updateManualTrimDimensions('148.5','');
+  assert.equal(advancedState.paper.cropMarks,false);
+  assert.equal(advancedState.paper.trimWidthMm,148.5);
+});
+
+test('committed trim edits undo to the prior size and preserve crop marks', () => {
+  resetAllState();
+  advancedState.pages.push({id:'trim-test',widthPt:420,heightPt:595,rotation:0});
+  advancedState.selectedId='trim-test';
+  updateManualTrimDimensions('148','210');
+  advancedState.paper.cropMarks=true;
+  commitManualTrimDimensions('150','210');
+  assert.equal(advancedState.paper.trimWidthMm,150);
+  assert.equal(undo(),true);
+  assert.equal(advancedState.paper.trimWidthMm,148);
+  assert.equal(advancedState.paper.trimHeightMm,210);
+  assert.equal(advancedState.paper.cropMarks,true);
+  commitManualTrimDimensions('148','');
+  assert.equal(advancedState.paper.cropMarks,false);
+  assert.equal(undo(),true);
+  assert.equal(advancedState.paper.trimHeightMm,210);
+  assert.equal(advancedState.paper.cropMarks,true);
 });

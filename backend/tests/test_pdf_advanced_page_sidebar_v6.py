@@ -48,7 +48,12 @@ def test_trim_size_is_sent_to_output_and_preview_marks_follow_trim_guide():
     service = read("backend/services/pdf_advanced_sheet_layout.py")
 
     assert "advanced-trim-crop-mark" in sidebar
-    assert "advancedTrimWidth" in sidebar and "advancedTrimHeight" in sidebar
+    inline = read("js/pdf-editor-advanced/workspace-inline-review-v4.js")
+    assert "advancedTrimWidth" in inline and "advancedTrimHeight" in inline
+    assert "commitManualTrimDimensions(width, height)" in inline
+    assert "advancedState.paper.trimWidthMm" in sidebar
+    assert "advancedState.paper.trimHeightMm" in sidebar
+    assert "commitManualTrimDimensions" in state
     assert "trim_width_mm" in state and "trim_height_mm" in state
     assert "trim_width_mm" in schema and "trim_height_mm" in schema
     assert "_crop_mark_trim_rect" in service

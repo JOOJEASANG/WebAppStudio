@@ -81,7 +81,7 @@ function ensurePairShell() {
     const nav = document.createElement('div');
     nav.id = 'pairNav';
     nav.className = 'pair-nav';
-    nav.innerHTML = '<button id="pairPrevBtn" type="button" aria-label="이전 페이지">◀ 이전</button><span id="pairPageLabel">0 / 0</span><button id="pairNextBtn" type="button" aria-label="다음 페이지">다음 ▶</button>';
+    nav.innerHTML = '<button id="pairPrevBtn" type="button" aria-label="이전 페이지" title="이전 페이지"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button><span id="pairPageLabel" aria-live="polite">0 / 0</span><button id="pairNextBtn" type="button" aria-label="다음 페이지" title="다음 페이지"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>';
     const actions = toolbar.querySelector('.toolbar-actions');
     toolbar.insertBefore(nav, actions || null);
     $('pairPrevBtn').addEventListener('click', () => navigatePage(-1));

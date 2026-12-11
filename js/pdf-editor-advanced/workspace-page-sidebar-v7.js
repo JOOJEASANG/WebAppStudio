@@ -94,8 +94,8 @@ function syncCropMarksNow() {
   cropSyncFrame = 0;
   const guide = ensureTrimCropMarks();
   if (!guide) return;
-  const width = Number($('advancedTrimWidth')?.value || 0);
-  const height = Number($('advancedTrimHeight')?.value || 0);
+  const width = Number(advancedState.paper.trimWidthMm || 0);
+  const height = Number(advancedState.paper.trimHeightMm || 0);
   const visible = !!advancedState.paper?.cropMarks && isSheetLayoutMode()
     && advancedState.paper.trimMode === 'manual'
     && Number(advancedState.paper.trimWidthMm) > 0
@@ -116,31 +116,9 @@ function scheduleCropMarks() {
   cropSyncFrame = requestAnimationFrame(() => requestAnimationFrame(syncCropMarksNow));
 }
 
-function bindTrimInputs() {
-  document.addEventListener('input', event => {
-    if (event.target?.id !== 'advancedTrimWidth' && event.target?.id !== 'advancedTrimHeight') return;
-    if (!advancedState.paper || typeof advancedState.paper !== 'object') return;
-    advancedState.paper.trimMode = 'manual';
-    advancedState.paper.trimWidthMm = Number($('advancedTrimWidth')?.value || 0);
-    advancedState.paper.trimHeightMm = Number($('advancedTrimHeight')?.value || 0);
-    scheduleCropMarks();
-    // The canvas preview also uses the same explicit trim dimensions.
-    // Repaint after the user finishes editing, not during each keystroke.
-  });
-  document.addEventListener('click', event => {
-    if (event.target?.id !== 'advancedTrimAuto') return;
-    if (!advancedState.paper || typeof advancedState.paper !== 'object') return;
-    advancedState.paper.trimMode = 'auto';
-    advancedState.paper.trimWidthMm = 0;
-    advancedState.paper.trimHeightMm = 0;
-    advancedState.paper.cropMarks = false;
-    window.setTimeout(scheduleCropMarks, 40);
-  });
-}
 
 function install() {
   installStyles();
-  bindTrimInputs();
   ensureNavSoon();
   window.addEventListener('pdf-advanced-state-change', () => {
     ensureNavSoon();
