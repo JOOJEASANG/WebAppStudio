@@ -449,6 +449,10 @@ async function apiProcessPdf(files, settings, options = {}) {
       throw _makeAbortError(signal?.aborted ? '작업이 취소되었습니다.' : '처리 시간이 초과되었습니다. 페이지 수나 파일 크기를 줄여 다시 시도하세요.');
     }
 
+    if (['PDF_DAILY_LIMIT', 'PDF_DAILY_GUARD_UNAVAILABLE'].includes(storageErr?.code)) {
+      _finishManagedPdfOperation(__managedOperation, 'error', storageErr.message);
+      throw storageErr;
+    }
     const directBytes = files.reduce((sum, file) => sum + Number(file?.size || 0), 0);
     if (directBytes > 20 * 1024 * 1024) {
       _finishManagedPdfOperation(__managedOperation, 'error', storageErr?.message);
@@ -573,7 +577,9 @@ async function _preflightDirectCheck(file) {
 
   if (!resp.ok) {
     const msg = await _readApiError(resp, resp.statusText || '검수 중 오류가 발생했습니다.');
-    throw new Error(msg || '검수 중 오류가 발생했습니다.');
+    const error = new Error(msg || '검수 중 오류가 발생했습니다.');
+    error.status = resp.status;
+    throw error;
   }
   return resp.json();
 }
@@ -584,6 +590,7 @@ async function apiPreflightCheck(file, opts = {}) {
   try {
     return await _preflightDirectCheck(file);
   } catch (directErr) {
+    if (directErr?.status === 429 || directErr?.status === 503) throw directErr;
     return _preflightStorageRequest('check-storage', file, {
       ...opts,
       onStatus: opts.onStatus || (() => {})
@@ -606,7 +613,9 @@ async function _preflightDirectFix(file) {
 
   if (!resp.ok) {
     const msg = await _readApiError(resp, resp.statusText || 'PDF 보정 중 오류가 발생했습니다.');
-    throw new Error(msg || 'PDF 보정 중 오류가 발생했습니다.');
+    const error = new Error(msg || 'PDF 보정 중 오류가 발생했습니다.');
+    error.status = resp.status;
+    throw error;
   }
   return _readPdfDelivery(resp);
 }
@@ -617,6 +626,7 @@ async function apiPreflightFix(file, opts = {}) {
   try {
     return await _preflightDirectFix(file);
   } catch (directErr) {
+    if (directErr?.status === 429 || directErr?.status === 503) throw directErr;
     return _preflightStorageRequest('fix-storage', file, { ...opts, expectBlob: true }).catch(storageErr => {
       throw new Error((storageErr?.message || 'PDF 보정 실패') + (directErr?.message ? ` / 직접 업로드 오류: ${directErr.message}` : ''));
     });

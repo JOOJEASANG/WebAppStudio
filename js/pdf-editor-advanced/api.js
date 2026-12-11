@@ -189,7 +189,7 @@ export async function processAdvancedPdf(files, settings, { signal, onStatus, on
       onStatus?.('원본 PDF를 다시 업로드하여 저장을 재시도합니다.');
       try { blob = await storageProcess(files, settings, token, signal, onStatus, onProgress, true); }
       catch (retryError) {
-        if (signal?.aborted || retryError?.name === 'AbortError' || totalBytes > 20 * 1024 * 1024) throw retryError;
+        if (signal?.aborted || retryError?.name === 'AbortError' || ['PDF_DAILY_LIMIT', 'PDF_DAILY_GUARD_UNAVAILABLE'].includes(retryError?.code) || totalBytes > 20 * 1024 * 1024) throw retryError;
         blob = await directProcess(files, settings, token, signal);
       }
     } else if (totalBytes <= 20 * 1024 * 1024 && ['storage/unauthorized', 'PDF_ADVANCED_STAGE_UPLOAD_FAILED'].includes(error?.code)) {
