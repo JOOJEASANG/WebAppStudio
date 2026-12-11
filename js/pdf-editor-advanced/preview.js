@@ -4,6 +4,7 @@ import {
   paperPointsForPage,
   isSheetLayoutMode,
   trimSizeMmForPage,
+  overlayRange, overlayApplies, sectionMatches, reservedContentMargins,
 } from './state.js';
 
 const PT_PER_MM = 72 / 25.4;
@@ -203,7 +204,7 @@ function physicalRotatedPoints(page) {
 }
 
 function substitute(text, pageNumber, total) {
-  return String(text || '').replaceAll('{page}', String(pageNumber)).replaceAll('{pages}', String(total));
+  return String(text || '').replaceAll('{page}', String(pageNumber)).replaceAll('{pages}', String(total)).replaceAll('{n}',String(pageNumber)).replaceAll('{total}',String(total)).replaceAll('{date}',new Date().toISOString().slice(0,10));
 }
 
 function drawAlignedText(ctx, text, x0, x1, y, align, size, color) {
@@ -225,7 +226,11 @@ function drawOverlays(ctx, page, scaleX, scaleY, paperWidth, paperHeight) {
   const facingEven = isFacingEvenPage(page);
   const margin = effectiveMargins(page);
   const hf = advancedState.headerFooter;
-  if (hf.enabled) {
+  if (overlayApplies(hf,number,total)) {
+    const [first,last]=overlayRange(hf,total);
+    const section=[...hf.sections].reverse().find(s=>sectionMatches(s.ranges,number));
+    const text = (camel,snake) => section ? section[snake] || '' : hf[camel];
+    const values={headerLeft:text('headerLeft','header_left'),headerCenter:text('headerCenter','header_center'),headerRight:text('headerRight','header_right'),footerLeft:text('footerLeft','footer_left'),footerCenter:text('footerCenter','footer_center'),footerRight:text('footerRight','footer_right')};
     const marginY = hf.margin * PT_PER_MM * scaleY;
     const marginX = Math.max(hf.margin, margin.left) * PT_PER_MM * scaleX;
     const rightMargin = Math.max(hf.margin, margin.right) * PT_PER_MM * scaleX;
@@ -233,22 +238,23 @@ function drawOverlays(ctx, page, scaleX, scaleY, paperWidth, paperHeight) {
     const left = marginX;
     const right = paperWidth - rightMargin;
     const topY = marginY;
-    const bottomY = Math.max(0, paperHeight - marginY - fontPx * 1.5);
-    const headerLeft = facingEven ? hf.headerRight : hf.headerLeft;
-    const headerRight = facingEven ? hf.headerLeft : hf.headerRight;
-    const footerLeft = facingEven ? hf.footerRight : hf.footerLeft;
-    const footerRight = facingEven ? hf.footerLeft : hf.footerRight;
-    drawAlignedText(ctx, substitute(headerLeft, number, total), left, (left + right) / 2, topY, 'left', fontPx, hf.color);
-    drawAlignedText(ctx, substitute(hf.headerCenter, number, total), left, right, topY, 'center', fontPx, hf.color);
-    drawAlignedText(ctx, substitute(headerRight, number, total), (left + right) / 2, right, topY, 'right', fontPx, hf.color);
-    drawAlignedText(ctx, substitute(footerLeft, number, total), left, (left + right) / 2, bottomY, 'left', fontPx, hf.color);
-    drawAlignedText(ctx, substitute(hf.footerCenter, number, total), left, right, bottomY, 'center', fontPx, hf.color);
-    drawAlignedText(ctx, substitute(footerRight, number, total), (left + right) / 2, right, bottomY, 'right', fontPx, hf.color);
+    const bottomY = Math.max(0, paperHeight - marginY - fontPx * 1.6);
+    const headerLeft = facingEven ? values.headerRight : values.headerLeft;
+    const headerRight = facingEven ? values.headerLeft : values.headerRight;
+    const footerLeft = facingEven ? values.footerRight : values.footerLeft;
+    const footerRight = facingEven ? values.footerLeft : values.footerRight;
+    drawAlignedText(ctx, substitute(headerLeft, number-first+1, last-first+1), left, (left + right) / 2, topY, 'left', fontPx, hf.color);
+    drawAlignedText(ctx, substitute(values.headerCenter, number-first+1, last-first+1), left, right, topY, 'center', fontPx, hf.color);
+    drawAlignedText(ctx, substitute(headerRight, number-first+1, last-first+1), (left + right) / 2, right, topY, 'right', fontPx, hf.color);
+    drawAlignedText(ctx, substitute(footerLeft, number-first+1, last-first+1), left, (left + right) / 2, bottomY, 'left', fontPx, hf.color);
+    drawAlignedText(ctx, substitute(values.footerCenter, number-first+1, last-first+1), left, right, bottomY, 'center', fontPx, hf.color);
+    drawAlignedText(ctx, substitute(footerRight, number-first+1, last-first+1), (left + right) / 2, right, bottomY, 'right', fontPx, hf.color);
   }
   const pn = advancedState.pageNumbers;
-  if (pn.enabled && !(pn.excludeFirst && index === 0)) {
-    const visible = index + pn.start - (pn.excludeFirst ? 1 : 0);
-    const visibleTotal = Math.max(0, total - (pn.excludeFirst ? 1 : 0)) + pn.start - 1;
+  if (overlayApplies(pn,number,total,pn.excludeFirst)) {
+    const [first,last]=overlayRange(pn,total,pn.excludeFirst);
+    const visible = number-first+pn.start;
+    const visibleTotal = Math.max(0,last-first+1)+pn.start-1;
     let text = String(visible);
     if (pn.format === '1/N') text = `${visible}/${visibleTotal}`;
     else if (pn.format === '-1-') text = `- ${visible} -`;
@@ -259,7 +265,7 @@ function drawOverlays(ctx, page, scaleX, scaleY, paperWidth, paperHeight) {
     const leftGapX = Math.max(pn.margin, margin.left) * PT_PER_MM * scaleX;
     const rightGapX = Math.max(pn.margin, margin.right) * PT_PER_MM * scaleX;
     const position = mirroredPosition(pn.position, page);
-    const y = position.startsWith('bottom') ? paperHeight - bottomGapY - fontPx * 1.45 : gapY;
+    const y = position.startsWith('bottom') ? paperHeight - bottomGapY - fontPx * 1.6 : gapY;
     const horizontal = position.split('-')[1];
     drawAlignedText(ctx, text, leftGapX, paperWidth - rightGapX, y, horizontal === 'center' ? 'center' : horizontal, fontPx, pn.color);
   }
@@ -317,7 +323,7 @@ export async function renderPagePreview(page, canvas, options = {}) {
   const rotated = croppedRotatedCanvas(page, source);
   const out = paperPointsForPage(page);
   const paperPt = {x:0,y:0,width:out.width,height:out.height};
-  const margin = effectiveMargins(page);
+  const margin = reservedContentMargins(effectiveMargins(page),advancedState.pageNumbers,pageNumberFor(page),advancedState.pages.length);
   const contentPt = {
     x:margin.left * PT_PER_MM, y:margin.top * PT_PER_MM,
     width:Math.max(.01, out.width - (margin.left + margin.right)*PT_PER_MM),

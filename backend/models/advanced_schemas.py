@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from typing import Literal
 
 from models.schemas import HeaderFooterSettings, PageEraseRegion, PageNumberSettings
@@ -88,13 +88,27 @@ class AdvancedMarginSettings(BaseModel):
     facing_pages: bool = False
 
 
+class AdvancedPageNumberSettings(PageNumberSettings):
+    # Preserve existing PDF editor layout unless the user opts in.
+    auto_reserve_space: bool = False
+
+
 class PdfAdvancedProcessRequest(BaseModel):
     """Output contract owned only by the standalone advanced editor."""
 
     pages: list[AdvancedPageInfo] = Field(min_length=1, max_length=2000)
     margins: AdvancedMarginSettings = Field(default_factory=AdvancedMarginSettings)
     header_footer: HeaderFooterSettings = Field(default_factory=HeaderFooterSettings)
-    page_numbers: PageNumberSettings = Field(default_factory=PageNumberSettings)
+    page_numbers: AdvancedPageNumberSettings = Field(default_factory=AdvancedPageNumberSettings)
+
+    @field_validator("page_numbers", mode="before")
+    @classmethod
+    def accept_shared_page_number_settings(cls, value):
+        if isinstance(value, PageNumberSettings) and not isinstance(value, AdvancedPageNumberSettings):
+            # Preserve explicitly supplied options; the advanced editor's
+            # historical default is to keep content geometry unchanged.
+            return value.model_dump(exclude_unset=True)
+        return value
 
     @model_validator(mode="after")
     def propagate_overlay_margins(self):

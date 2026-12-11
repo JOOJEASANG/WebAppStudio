@@ -26,8 +26,10 @@ def test_workspace_reset_clears_new_trim_state_and_preserves_bound_objects():
     assert "trimHeightMm: 0" in reset
     assert "Object.assign(advancedState.paper, DEFAULT_PAPER)" in reset
     assert "Object.assign(advancedState.margins, DEFAULT_MARGINS)" in reset
-    assert "Object.assign(advancedState.headerFooter, DEFAULT_HEADER_FOOTER)" in reset
+    assert "Object.assign(advancedState.headerFooter, DEFAULT_HEADER_FOOTER, { sections: [] })" in reset
     assert "Object.assign(advancedState.pageNumbers, DEFAULT_PAGE_NUMBERS)" in reset
+    assert "startPage: 1, endPage: null, applyTo: 'all'" in reset
+    assert "autoReserve: false" in reset
     assert "advancedState.margins =" not in reset
     assert "advancedState.headerFooter =" not in reset
     assert "emitStateChange('workspace-reset')" in reset

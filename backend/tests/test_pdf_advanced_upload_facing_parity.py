@@ -59,7 +59,9 @@ def test_advanced_facing_contract_reaches_preview_and_final_output():
     assert "facing_pages: !!advancedState.margins.facingPages" in state
     assert "effectiveMargins(page)" in preview
     assert "mirroredPosition(pn.position, page)" in preview
-    assert "headerLeft = facingEven ? hf.headerRight : hf.headerLeft" in preview
+    assert "headerLeft = facingEven ? values.headerRight : values.headerLeft" in preview
+    assert "sectionMatches(s.ranges,number)" in preview
+    assert "footerRight = facingEven ? values.footerLeft : values.footerRight" in preview
     assert "facing_pages = bool(request.margins.facing_pages)" in engine
     assert "apply_header_footer(" in engine and "facing_pages," in engine
     assert "apply_page_numbers(" in engine
